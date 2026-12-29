@@ -24,6 +24,7 @@ def export_project_lineage(conn, project_id: str) -> dict:
     seed_ids = {row["artefact_id"] for row in seed_rows}
     artefact_ids = _expand_lineage(conn, seed_ids)
 
+    extra, extra_projects, artefact_ids = _provenance(conn, project_id, artefact_ids)
     artefacts = _fetch_artefacts(conn, artefact_ids)
     id_to_dna = {row["id"]: row["dna_token"] for row in artefacts}
 
@@ -33,10 +34,12 @@ def export_project_lineage(conn, project_id: str) -> dict:
     edges = _fetch_edges(conn, artefact_ids, id_to_dna)
     artefact_projects, related_project_ids = _fetch_artefact_projects(conn, artefact_ids)
     project_ids = set(related_project_ids)
+    project_ids.update(extra_projects)
     project_ids.add(project["id"])
     projects = _fetch_projects(conn, project_ids)
 
     bundle = {
+        "provenance": extra,
         "format": LINEAGE_FORMAT,
         "version": LINEAGE_VERSION,
         "exported_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
@@ -179,7 +182,6 @@ def import_lineage(conn, bundle: dict, dry_run: bool = False) -> dict:
                     (art_id, note["note"], created_at),
                 ).fetchone()
             else:
-                params = (art_id, note["note"])
                 exists = conn.execute(
                     """
                     SELECT 1 FROM notes
@@ -324,6 +326,27 @@ def import_lineage(conn, bundle: dict, dry_run: bool = False) -> dict:
                     (art_id, link["project_id"]),
                 )
 
+        for table in ("runs", "run_files", "metrics", "memory", "memory_links"):
+            rows = bundle.get("provenance", {}).get(table, [])
+            if not rows:
+                continue
+            info = conn.execute(f"PRAGMA table_info({table})").fetchall()
+            columns = [row["name"] for row in info]
+            keys = [row["name"] for row in info if row["pk"]]
+            where = " AND ".join(f"{key}=?" for key in keys)
+            placeholders = ",".join("?" for col in columns)
+            for row in rows:
+                if set(row) != set(columns):
+                    raise ValueError(f"Invalid {table} record")
+                existing = conn.execute(
+                    f"SELECT * FROM {table} WHERE {where}", [row[k] for k in keys]
+                ).fetchone()
+                if existing and existing != row:
+                    raise ValueError(f"Conflicting provenance in {table}")
+                if not existing and not dry_run:
+                    conn.execute(
+                        f"INSERT INTO {table} VALUES ({placeholders})", [row[k] for k in columns]
+                    )
     return stats
 
 
@@ -563,3 +586,32 @@ def _canonical_metadata(metadata: Any) -> Any:
     if isinstance(metadata, (dict, list)):
         return json.dumps(metadata, sort_keys=True)
     return metadata
+
+
+def _provenance(conn, project_id, ids):
+    """Expand references until all exported foreign keys are present."""
+    runs = {r["id"] for r in conn.execute("SELECT id FROM runs WHERE project=?", (project_id,))}
+    memory = {r["id"] for r in conn.execute("SELECT id FROM memory WHERE project=?", (project_id,))}
+    projects = set()
+    previous = None
+    while previous != (len(ids), len(runs), len(memory)):
+        previous = (len(ids), len(runs), len(memory))
+        for table, field, selected in (("memory_links", "memory", memory), ("run_files", "run", runs)):
+            for row in conn.execute(f"SELECT a.id,t.{field} FROM {table} t JOIN artefacts a ON a.dna_token=t.dna"):
+                if row["id"] in ids or row[field] in selected:
+                    ids.add(row["id"])
+                    selected.add(row[field])
+        for row in conn.execute("SELECT id,run,supersedes FROM memory"):
+            if row["id"] in memory or row["run"] in runs:
+                memory.add(row["id"])
+                if row["run"]:
+                    runs.add(row["run"])
+                if row["supersedes"]:
+                    memory.add(row["supersedes"])
+        ids = _expand_lineage(conn, ids)
+    data = {}
+    for table, field, selected in (("runs","id",runs),("run_files","run",runs),("metrics","run",runs),
+                                    ("memory","id",memory),("memory_links","memory",memory)):
+        data[table] = [row for row in conn.execute(f"SELECT * FROM {table} ORDER BY rowid") if row[field] in selected]
+        projects.update(row["project"] for row in data[table] if row.get("project"))
+    return data, projects, ids

@@ -14,13 +14,17 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Optional, List
 
-import click
+from contextvars import ContextVar
 import typer
 
 from . import __version__, artefacts, operations, sync
 from .db import connect, ensure_schema, init_db, resolve_db_path
 
-app = typer.Typer(help="Engineering Memory / Design Lineage CLI")
+from .machine import Group
+
+_database_option = ContextVar("database_option", default=None)
+
+app = typer.Typer(cls=Group, help="Engineering Memory / Design Lineage CLI. Use --json capabilities for agent commands including inspect, context, verify, impact, note, run and batch. Launch MCP with edna mcp serve.")
 project_app = typer.Typer(help="Project management commands")
 app.add_typer(project_app, name="project")
 
@@ -199,7 +203,8 @@ def main(
     Side Effects:
         None; prepares context only.
     """
-    ctx.obj = {"db": db}
+    token = _database_option.set(db)
+    ctx.call_on_close(lambda: _database_option.reset(token))
 
 
 @app.command()
@@ -519,8 +524,13 @@ def rescan(root: Optional[Path] = typer.Argument(None, help="Root directory")) -
     """
     with _db() as conn:
         target = root.expanduser().resolve() if root else Path.cwd()
-        tokens = operations.rescan_tree(conn, target)
+        failures = []
+        tokens = operations.rescan_tree(conn, target, failures)
+        for failure in failures:
+            typer.echo(f"{failure['path']}: {failure['error']}", err=True)
         typer.echo(f"Updated {len(tokens)} artefacts while scanning {target}")
+        if failures:
+            raise typer.Exit(1)
 
 
 @app.command()
@@ -802,13 +812,13 @@ def _db():
     Side Effects:
         May create database file and schema; closes connection on exit.
     """
-    ctx = click.get_current_context()
-    db_opt = ctx.obj.get("db") if ctx.obj else None
+    db_opt = _database_option.get()
     path = resolve_db_path(explicit_path=str(db_opt) if db_opt else None)
     conn = connect(path)
     ensure_schema(conn)
     try:
-        yield conn
+        with conn:
+            yield conn
     finally:
         conn.close()
 

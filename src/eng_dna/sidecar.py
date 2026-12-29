@@ -119,7 +119,8 @@ def write_identity(
         embedded = _write_embedded_identity(file_path, handler, payload)
 
     sidecar_path = get_sidecar_path(file_path)
-    sidecar_path.write_text(json.dumps(payload, indent=2))
+    from .storage import replace
+    replace(sidecar_path, json.dumps(payload, indent=2).encode())
 
     if embedded and sidecar_path.stat().st_size == 0:
         # Paranoid guard – we always expect content
@@ -187,7 +188,7 @@ def _read_embedded_identity(file_path: Path, handler: Handler) -> Optional[Ident
     """
     try:
         text = file_path.read_text(encoding="utf-8")
-    except FileNotFoundError:
+    except (FileNotFoundError, UnicodeDecodeError):
         return None
     for line in reversed(text.splitlines()):
         if EMBED_SENTINEL in line:
@@ -225,7 +226,9 @@ def _read_sidecar_identity(file_path: Path) -> Optional[IdentityInfo]:
         return None
     try:
         data = json.loads(sidecar_path.read_text())
-    except json.JSONDecodeError:
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        return None
+    if not isinstance(data, dict) or not isinstance(data.get("dna"), str):
         return None
     return IdentityInfo(
         dna_token=data.get("dna"),

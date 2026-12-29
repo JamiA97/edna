@@ -5,6 +5,8 @@ CLI entrypoint and background process uses identical persistence behaviour.
 """
 from __future__ import annotations
 
+from .storage import Connection, MIGRATION
+
 import os
 import sqlite3
 from pathlib import Path
@@ -102,7 +104,7 @@ def connect(db_path: Path) -> sqlite3.Connection:
         Creates parent directories if missing; opens database file.
     """
     db_path.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(db_path)
+    conn = sqlite3.connect(db_path, factory=Connection, timeout=10)
     conn.row_factory = _dict_factory
     conn.execute("PRAGMA foreign_keys = ON;")
     return conn
@@ -241,5 +243,8 @@ def ensure_schema(conn: sqlite3.Connection) -> None:
     ]
 
     with conn:
-        for statement in schema_statements:
+        if conn.execute("SELECT 1 FROM sqlite_master WHERE name='schema_migrations'").fetchone():
+            if conn.execute("SELECT 1 FROM schema_migrations WHERE version>1").fetchone():
+                raise ValueError("Database requires a newer EDNA release")
+        for statement in [*schema_statements, *MIGRATION]:
             conn.execute(statement)

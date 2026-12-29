@@ -4,14 +4,17 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "eng-dna"
-version = "0.1.0"
+version = "1.0.0"
 description = "Engineering Memory / Design Lineage CLI"
 readme = "README.md"
 requires-python = ">=3.10"
 authors = [{name = "Eng DNA"}]
 dependencies = [
-    "typer>=0.9",
+    "typer>=0.12",
 ]
+
+[project.optional-dependencies]
+mcp = ["mcp>=1.18,<2"]
 
 [project.scripts]
 edna = "eng_dna.cli:app"
@@ -25,3 +28,11 @@ testpaths = [
 pythonpath = [
     "src",
 ]
+
+[tool.setuptools.data-files]
+"share/edna/docs" = ["docs/*.md", "USAGE.md"]
+"share/edna/skills/edna" = ["skills/edna/SKILL.md"]
+"share/edna/skills/edna-handover" = ["skills/edna-handover/SKILL.md"]
+"share/edna/skills/edna-impact-analysis" = ["skills/edna-impact-analysis/SKILL.md"]
+"share/edna/skills/edna-project-onboarding" = ["skills/edna-project-onboarding/SKILL.md"]
+"share/edna/skills/edna-record-run" = ["skills/edna-record-run/SKILL.md"]

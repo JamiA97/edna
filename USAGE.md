@@ -233,3 +233,31 @@ $ edna rescan ./workspace
   Use `edna graph <file> --view` to generate a temporary HTML file with a Mermaid diagram and open it in your default browser. By default this uses an online Mermaid.js CDN, so you need basic internet access for the rendering script to load.
 - How does EDNA detect versions?  
   A hash mismatch triggers versioning unless `--force-overwrite` is provided; the new artefact gets its own DNA and a derived_from edge back to the previous one.
+
+## EDNA 1.0 agent commands
+
+Use `edna --json capabilities` for the catalogue, `edna schema --json` for all input schemas and `edna --json schema "note add"` for an individual command. Global options include `--workspace DIR`, `--db FILE`, `--profile read-only|contributor|maintainer`, `--author NAME` and `--session ID`.
+
+| Task | Example |
+| --- | --- |
+| Inspect without repairs | `edna --json inspect rotor.step` |
+| Verify a page of files | `edna verify --project demo --limit 10 --json` |
+| Gather history | `edna history rotor.step --json` |
+| Get a briefing | `edna context rotor.step --depth 2 --detail standard --json` |
+| Find inputs and consumers | `edna dependencies mesh.dat`, `edna dependants rotor.step` |
+| Assess impact | `edna impact rotor.step --depth 4` |
+| Compare snapshots | `edna diff DNA_A DNA_B` |
+| Record an observation | `edna note add rotor.step --kind observation --text "Check tip gap"` |
+| Read stored information | `edna note list rotor.step`, `edna issues --project demo`, `edna decisions --project demo`, `edna handover --project demo` |
+| Track calculations | `edna run start --tool solver --version 2 --inputs rotor.step` |
+| Add files | `edna run input RUN mesh.dat`, `edna run output RUN report.csv` |
+| Record values | `edna run metric RUN efficiency 0.84 --unit 1` |
+| Finish | `edna run finish RUN --status success --validation "Residuals checked"` |
+| Review | `edna run list`, `edna run show RUN`, `edna run compare RUN_A RUN_B`, `edna run find --manifest case.json` |
+| Diagnose | `edna status`, `edna doctor`, `edna audit --session-filter study` |
+| Batch | `edna batch actions.json --dry-run` |
+| MCP | `edna --workspace /absolute/study mcp serve` |
+
+Human `show` can repair metadata. JSON `show` and `inspect` are read-only. A bare copy gets a separate identity when the original exists. A copied sidecar with a live original raises a conflict. Review both paths before deciding which sidecar belongs to the file. A rescan reports reconciliation failures and exits with status 1 if any occurred.
+
+See the [full interface](docs/MACHINE_INTERFACE.md) and [worked study](docs/STUDY.md).

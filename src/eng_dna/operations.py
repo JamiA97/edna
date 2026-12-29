@@ -6,7 +6,7 @@ stay thin and database primitives remain reusable.
 """
 from __future__ import annotations
 
-import itertools
+import sqlite3
 from collections import deque
 from dataclasses import dataclass
 from pathlib import Path
@@ -14,7 +14,8 @@ from typing import Iterable, Optional
 
 from . import artefacts
 from .identity import compute_file_hash, generate_dna_token, looks_like_dna, normalize_path
-from .sidecar import get_sidecar_path, read_identity, write_identity
+from .sidecar import get_sidecar_path, read_identity
+from .storage import atomic, save_identity
 
 
 @dataclass
@@ -43,6 +44,43 @@ TYPE_TO_CLASS = {
 MERMAID_DIRECTION_DEFAULT = "LR"
 
 
+class IdentityConflict(ValueError):
+    """Multiple plausible identities require explicit resolution."""
+
+
+class Untracked(ValueError):
+    """No matching identity."""
+
+
+def match_file(conn, path: Path, identity, digest: str) -> Optional[dict]:
+    """Match an explicit identity, current path, or unambiguous missing original."""
+    current = artefacts.lookup_by_path(conn, str(path))
+    if identity and identity.dna_token:
+        known = artefacts.lookup_by_dna(conn, identity.dna_token)
+        if not known or (current and current["id"] != known["id"]):
+            raise IdentityConflict(f"Conflicting sidecar at {path}")
+        original = Path(known["path"])
+        if original != path:
+            if conn.root and not original.resolve().is_relative_to(conn.root):
+                raise IdentityConflict("Previous location outside workspace")
+            if original.exists():
+                raise IdentityConflict("Original still exists. Resolve copied sidecar before tagging.")
+        return known
+    if current:
+        return current
+    candidates = conn.execute(
+        "SELECT * FROM artefacts WHERE hash=? AND id=(SELECT MAX(b.id) FROM artefacts b WHERE b.path=artefacts.path)",
+        (digest,),
+    ).fetchall()
+    missing = [row for row in candidates
+               if (not conn.root or Path(row["path"]).resolve().is_relative_to(conn.root))
+               and not Path(row["path"]).exists()]
+    if missing and len(candidates) > 1:
+        raise IdentityConflict("Multiple originals match content")
+    return missing[0] if missing else None
+
+
+@atomic
 def tag_file(
     conn,
     file_path: Path,
@@ -90,16 +128,14 @@ def tag_file(
         raise ValueError("--force-overwrite cannot be combined with mode='wip'; WIP already updates in place.")
 
     file_path = file_path.expanduser().resolve()
+    if not file_path.is_file():
+        raise FileNotFoundError(file_path)
     file_hash = compute_file_hash(file_path)
+    if get_sidecar_path(file_path).is_symlink():
+        raise PermissionError("Symbolic sidecar link")
     identity = read_identity(file_path)
 
-    existing = None
-    if identity and identity.dna_token:
-        existing = artefacts.lookup_by_dna(conn, identity.dna_token)
-    if not existing:
-        existing = artefacts.lookup_by_hash(conn, file_hash)
-
-    # Decision tree: prefer DNA from sidecar, fall back to hash match, otherwise create new.
+    existing = match_file(conn, file_path, identity, file_hash)
     if existing:
         return _handle_existing_file(
             conn,
@@ -127,7 +163,7 @@ def tag_file(
         tags=[t.lower() for t in tags] if tags else None,
         project_ids=project_ids,
     )
-    write_identity(file_path, created["dna_token"], file_hash, created.get("type"), created["path"])
+    save_identity(conn, file_path, created["dna_token"], file_hash, created.get("type"), created["path"])
     return created
 
 
@@ -215,6 +251,7 @@ def resolve_target(
     return artefact, None
 
 
+@atomic
 def resolve_file_reference(
     conn,
     file_path: Path,
@@ -247,18 +284,14 @@ def resolve_file_reference(
         Reads file for hashing; may update DB path or hash; may write sidecar.
     """
     file_path = file_path.expanduser().resolve()
+    if get_sidecar_path(file_path).is_symlink():
+        raise PermissionError("Symbolic sidecar link")
     identity = read_identity(file_path)
     file_hash = compute_file_hash(file_path)
 
-    artefact = None
-    if identity and identity.dna_token:
-        artefact = artefacts.lookup_by_dna(conn, identity.dna_token)
-    if not artefact and identity and identity.file_hash:
-        artefact = artefacts.lookup_by_hash(conn, identity.file_hash)
+    artefact = match_file(conn, file_path, identity, file_hash)
     if not artefact:
-        artefact = artefacts.lookup_by_hash(conn, file_hash)
-    if not artefact:
-        raise ValueError(
+        raise Untracked(
             "File is not tracked. Run 'edna tag' first to assign a DNA token."
         )
 
@@ -332,7 +365,7 @@ def _post_resolve_housekeeping(
             mode=mode,
         )
     else:
-        write_identity(file_path, artefact["dna_token"], file_hash, artefact.get("type"), artefact["path"])
+        save_identity(conn, file_path, artefact["dna_token"], file_hash, artefact.get("type"), artefact["path"])
         if not identity_found:
             # If the sidecar/embedded marker was missing, rewrite it and record restoration.
             artefacts.record_event(
@@ -403,6 +436,7 @@ def _handle_existing_file(
                 (artefact_type, artefact["id"]),
             )
         artefact = artefacts.fetch_artefact(conn, artefact["id"])
+        save_identity(conn, file_path, artefact["dna_token"], file_hash, artefact_type, artefact["path"])
     if description:
         with conn:
             conn.execute(
@@ -503,7 +537,8 @@ def _handle_hash_change(
             metadata={"hash": new_hash},
         )
         updated = artefacts.fetch_artefact(conn, artefact["id"])
-        write_identity(
+        save_identity(
+            conn,
             file_path,
             updated["dna_token"],
             new_hash,
@@ -521,7 +556,8 @@ def _handle_hash_change(
             metadata={"hash": new_hash},
         )
         updated = artefacts.fetch_artefact(conn, artefact["id"])
-        write_identity(
+        save_identity(
+            conn,
             file_path,
             updated["dna_token"],
             new_hash,
@@ -538,7 +574,8 @@ def _handle_hash_change(
         description=artefact.get("description"),
     )
     # Versioning is triggered on hash change unless explicitly overridden.
-    write_identity(
+    save_identity(
+        conn,
         file_path,
         new_version["dna_token"],
         new_hash,
@@ -548,6 +585,7 @@ def _handle_hash_change(
     return new_version
 
 
+@atomic
 def link_artefacts(
     conn,
     child: dict,
@@ -587,6 +625,7 @@ def link_artefacts(
         )
 
 
+@atomic
 def unlink_artefacts(
     conn,
     child: dict,
@@ -634,6 +673,7 @@ def unlink_artefacts(
     return unlinked
 
 
+@atomic
 def delete_project(
     conn,
     project_id: str,
@@ -671,7 +711,15 @@ def delete_project(
         if len(memberships) == 1 and memberships[0]["id"] == project_id:
             exclusive.append(artefact)
             if purge_sidecars:
-                sidecars.append(get_sidecar_path(Path(artefact["path"])))
+                source = Path(artefact["path"])
+                if conn.root and not source.resolve().is_relative_to(conn.root):
+                    raise PermissionError("Sidecar outside workspace")
+                candidate = get_sidecar_path(source)
+                if candidate.is_symlink():
+                    raise PermissionError("Symbolic sidecar link")
+                identity = read_identity(source)
+                if identity and identity.dna_token == artefact["dna_token"]:
+                    sidecars.append(candidate)
 
     deleted_sidecars: list[Path] = []
     if dry_run or not project:
@@ -688,7 +736,9 @@ def delete_project(
     if purge_sidecars:
         for sidecar in sidecars:
             if sidecar.exists():
-                sidecar.unlink()
+                conn.remember(sidecar)
+                if not conn.preview:
+                    sidecar.unlink()
                 deleted_sidecars.append(sidecar)
 
     return {
@@ -784,7 +834,7 @@ def search_artefacts(
     return cur.fetchall()
 
 
-def rescan_tree(conn, root: Path) -> list[str]:
+def rescan_tree(conn, root: Path, failures: Optional[list] = None) -> list[str]:
     """
     Walk a directory tree to reconcile files and sidecars.
 
@@ -810,12 +860,18 @@ def rescan_tree(conn, root: Path) -> list[str]:
     root = root.expanduser().resolve()
     updated: list[str] = []
     for path in sorted(root.rglob("*")):
-        if path.is_dir() or path.suffix == ".edna":
-            continue
         try:
+            if path.is_symlink() or not path.is_file() or path.suffix == ".edna":
+                continue
+            if conn.root and not path.resolve().is_relative_to(conn.root):
+                raise PermissionError("Outside workspace")
             artefact = resolve_file_reference(conn, path)
-        except Exception:
-            # Orphaned or untracked files are skipped so rescans remain resilient.
+        except Untracked:
+            continue
+        except (OSError, ValueError, sqlite3.Error) as exc:
+            if failures is None:
+                raise
+            failures.append({"path": str(path), "error": str(exc)})
             continue
         updated.append(artefact["dna_token"])
     return updated

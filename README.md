@@ -1,156 +1,142 @@
-# EDNA (Engineering Design DNA)
+# EDNA · Engineering Design DNA
 
-EDNA is a CLI for tracking the lineage of engineering artefacts (CAD, code, reports, data) with tamper-evident DNA tokens. It records how files evolve, links parent/child derivations, and lets you explore ancestry in text, Mermaid, or DOT.
+EDNA tracks how engineering files, calculations and decisions fit together. Engineers and AI agents can trace a result back to its inputs, check what changed and leave a handover for the next session.
 
-## Why EDNA?
-
-- Audit-ready lineage: every derived artefact keeps an immutable DNA token with recorded parent links.
-- Lightweight + local-first: SQLite database + `.edna` sidecars; zero external services.
-- Practical workflows: tag files, link derivations, browse projects, render graphs, and export/import bundles.
-- Safety: avoids modifying source content; metadata lives beside files.
-
-Example lineage (conceptual):
+For example, if a mesh changes after a CFD run, EDNA can show which results used the earlier mesh and which reports depend on those results.
 
 ```text
-raw/geom_v1.step      ──┐
-                        ├──> cfd/mesh_v1.jou ──> results/run_001_surface.csv
-raw/bc_template.yaml  ──┘
+rotor.step ──► mesh.dat ──► results.csv ──► report.md
+                  ▲              ▲
+            mesh settings    solver run
 ```
 
-## EDNA – Engineering Design DNA
+EDNA runs locally. A SQLite database stores the history, and a small `.edna` file beside each tracked file records its identity and SHA-256 hash. Tracking leaves the engineering file’s contents intact.
 
-For full project details, documentation, and examples, visit the EDNA webpage:
+## Install from this repository
 
-[Project Website](https://jamia97.github.io/edna/)
-
-Email: [edna.dev.tool@gmail.com](mailto:edna.dev.tool@gmail.com)
-
-## Installation
+Use Python 3.10 or later. From the checkout, run the following in a virtual environment.
 
 ```bash
-pip install eng-dna
-# or from the repo
-pip install -e .
+python -m pip install -e .
+edna --version
 ```
 
-Requirements: Python 3.10+ and a writable workspace. No non-stdlib runtime dependencies.
-
-## Quick start
+For the optional Model Context Protocol (MCP) server, install the MCP extra in the same environment.
 
 ```bash
-# Initialise (creates eng_dna.db in the working tree)
+python -m pip install -e '.[mcp]'
+```
+
+**Upgrading an existing study?** Back up `eng_dna.db`, then run `edna --json init` in the study directory to apply the schema migration. Check the selected database and migration status with `edna --json status`.
+
+## Try a study in five minutes
+
+Start in a new, empty directory. These shell commands create two small example files, register them in the same project and record how the mesh was derived.
+
+```bash
 edna init
-
-# Tag raw and cleaned datasets
-edna tag raw/source.csv       --type dataset -d "Raw sensor data"
-edna tag results/clean.csv    --type dataset -d "Cleaned dataset"
-
-# Link derivations (child from parents)
-edna link results/clean.csv --from raw/source.csv --relation derived_from
-
-# Inspect metadata and lineage
-edna show  results/clean.csv
-edna trace results/clean.csv
-
-# Visualise lineage (Mermaid to stdout)
-edna graph results/clean.csv
-
-# Open an interactive browser view (Mermaid)
-edna graph results/clean.csv --scope full --direction LR --view
-
-# Export/import a project bundle
-edna export --project demo --output edna_lineage_demo.json
-edna import edna_lineage_demo.json
+edna project add demo --name "Rotor study"
+printf 'baseline geometry\n' > rotor.step
+printf 'baseline mesh\n' > mesh.dat
+edna tag rotor.step --project demo --type geometry --tag baseline
+edna tag mesh.dat --project demo --type mesh
+edna link mesh.dat --from rotor.step --reason "Meshed baseline geometry"
+edna trace mesh.dat
 ```
 
-## Core concepts
+### Record a calculation
 
-- **DNA token**: stable identifier for a file version; changes when content changes.
-- **Sidecar**: `.edna` file beside each tracked artefact that mirrors DB metadata. EDNA always uses sidecars by default and never embeds metadata into your source files.
-- **Lineage edges**: parent → child links with relation and optional reason.
-- **Projects/Tags**: lightweight grouping and filtering.
-
-## Commands (overview)
-
-- `edna --version` — show the installed EDNA version.
-- `edna init [--path DIR]` — create or reuse `eng_dna.db`.
-- `edna tag FILE [--type ...] [-d ...] [--tag ...] [--project ...] [--mode snapshot|wip]`
-- `edna show TARGET` — display metadata for a file or DNA token.
-- `edna link CHILD --from PARENT [--relation ...] [--reason ...]`
-- `edna unlink CHILD --from PARENT [--relation ...] [--dry-run]`
-- `edna trace TARGET` — ancestor walk (cycle-safe).
-- `edna graph TARGET [--format mermaid|dot] [--scope ancestors|descendants|full] [--direction TB|LR] [--view]`
-- `edna search [--tag ...] [--type ...] [--project ...]`
-- `edna project ...` — manage projects (add/list/show/files/delete).
-- `edna export --project ID [-o FILE]` / `edna import FILE [--dry-run]`
-- `edna rescan [ROOT]` — reconcile sidecars/paths/hashes under a tree.
-
-## Typical workflow
-
-1) `edna init`  
-2) `edna tag file.ext --type ...`  
-3) `edna link derived.ext --from source.ext --relation derived_from`  
-4) `edna show/trace/graph derived.ext`  
-5) Share lineage: `edna export --project demo` (and `edna import ...` elsewhere)
-
-## Example: CAD → mesh → CFD results
-
-Here’s a minimal, realistic scenario for tracking a CFD study:
+EDNA records the execution. Run your solver separately. This example uses a sample CSV in place of solver output and Python to capture the run ID.
 
 ```bash
-# 1) Initialise the database in your study folder
-edna init
+RUN=$(edna --json run start --project demo --tool example-solver \
+  --version 2 --parameters '{"speed_rpm":12000}' --inputs mesh.dat \
+  | python -c 'import json, sys; print(json.load(sys.stdin)["data"]["id"])')
 
-# 2) Tag the source geometry and boundary conditions
-edna tag geom/rotor_v3.step      --type cad     -d "Rotor v3 baseline"
-edna tag bc/rotor_v3_bc.yaml     --type config  -d "Rotor v3 BC template"
-
-# 3) Tag the mesh setup and link it back to its inputs
-edna tag cfd/mesh_v3.jou         --type script  -d "Mesh script for rotor v3"
-edna link cfd/mesh_v3.jou \
-    --from geom/rotor_v3.step \
-    --from bc/rotor_v3_bc.yaml \
-    --relation derived_from
-
-# 4) After running CFD, tag the results and link them to the mesh
-edna tag results/rotor_v3_run001_surface.csv \
-    --type data \
-    -d "Surface fields for rotor v3, run 001"
-
-edna link results/rotor_v3_run001_surface.csv \
-    --from cfd/mesh_v3.jou \
-    --relation derived_from
-
-# 5) Inspect and visualise the lineage
-edna trace  results/rotor_v3_run001_surface.csv
-edna graph  results/rotor_v3_run001_surface.csv --scope full --direction LR --view
+printf 'efficiency\n0.84\n' > results.csv
+edna tag results.csv --project demo --type results
+edna run metric "$RUN" efficiency 0.84 --unit 1
+edna run finish "$RUN" --status success --outputs results.csv
+edna trace results.csv
 ```
 
-## Philosophy & safety notes
+Finishing a successful run links its recorded inputs to its outputs. The trace now leads from `results.csv` through `mesh.dat` to `rotor.step`.
 
-**Safe to try:** EDNA never modifies your actual artefact contents. It stores all metadata in a SQLite database and `.edna` sidecar files alongside your existing files.
+### Check the impact of an edit
 
-- Metadata lives outside content; EDNA writes SQLite + `.edna` sidecars and won’t rewrite your artefacts.
-- Lineage is explicit: links are created by you, never inferred silently.
-- Sidecars are recoverable from the DB; corrupt sidecars are ignored and repaired.
-- Browser graph view uses Mermaid from a public CDN; offline use still works via Mermaid/DOT text output.
+```bash
+printf 'refined mesh\n' > mesh.dat
+edna --json verify mesh.dat
+edna --json impact rotor.step
+edna note add --project demo --kind handover --text "Rerun the solver with the refined mesh."
+edna --json context --project demo --detail brief
+```
 
-## Troubleshooting (quick)
+Verification reports `changed`. On the mesh-to-results link, impact analysis reports `input_changed` because the current bytes differ from the recorded run input. A link without that evidence is labelled `potential_dependency`.
 
-- **File moved?** Run `edna rescan .` in the project root to reconcile paths and sidecars.
-- **Graph not rendering?** Use `edna graph <file> --format mermaid > graph.mmd` and render it with your own Mermaid or Graphviz toolchain. If you use `--view`, ensure you have internet access for the Mermaid CDN.
-- **Sidecar looks corrupted or missing?** EDNA reads from the SQLite DB as the source of truth. Re-running `edna show` or `edna rescan .` will restore sidecar metadata where possible.
-- **New content not recognised?** If you overwrite a file with new content, run `edna tag <file>` again. EDNA will either create a new version or update according to your chosen mode (`snapshot`/`wip`).
+## Connect an AI agent
 
-## FAQ (short)
+| Interface | Where to start |
+| --- | --- |
+| Shell or coding agent | Discover operations with `edna --json capabilities` and inspect arguments with `edna --json schema "run start"`. |
+| Python application | Use `eng_dna.api.Client` to call the same operations directly. |
+| MCP client | Launch `edna --workspace /absolute/study mcp serve` over stdio. See the [host configuration](docs/MCP.md). |
+| Agent instructions | Use the [agent guide](docs/AGENT_GUIDE.md) or [workflow skills](skills/) for onboarding, impact analysis, runs and handovers. |
 
-- **How do I see the graph fast?** `edna graph <file> --view` opens a temp HTML in your browser; requires internet for the Mermaid CDN.
-- **What if files move?** `edna show/tag/rescan` updates stored paths and logs a `moved` event; DNA tokens stay stable.
-- **Can I overwrite DNA tokens?** No—new content gets a new DNA and edges preserve history.
-- **How to work offline?** Use `edna graph ...` (Mermaid/DOT text) and render with your own toolchain.
+### Python example
 
-## Contributing
+Run this from the example study directory.
 
-- Run tests: `pytest`
-- Style: standard library only; keep CLI thin and delegate to `operations`/`sync`.
-- Open issues/PRs with clear repros and expected behaviour.
+```python
+from eng_dna.api import Client
+
+client = Client(workspace=".", profile="read-only")
+result = client.call("context", project="demo", detail="brief")
+if result["success"]:
+    for note in result["data"]["memory"]["items"]:
+        print(note["kind"], note["text"])
+else:
+    print(result["errors"])
+```
+
+Python and MCP default to `read-only`. Use `contributor` to record files, runs and notes. The local CLI defaults to `maintainer`. For a shell agent, set `--profile read-only` explicitly when inspecting a study. Use `--workspace` and `--db` to select the intended directory and database.
+
+JSON responses include `success`, `data`, `warnings` and `errors`. Use `--dry-run` to preview supported changes and reuse the same `--request-id` when retrying a write. See the [machine interface](docs/MACHINE_INTERFACE.md) for the full contract, pagination, batch requests and exit codes.
+
+## Everyday commands
+
+| Task | Command |
+| --- | --- |
+| Inspect without repairing metadata | `edna inspect mesh.dat` |
+| Save a new snapshot after a change | `edna tag mesh.dat` |
+| Update a working file in place | `edna tag mesh.dat --mode wip` |
+| Find baseline files | `edna search --project demo --tag baseline` |
+| Review past runs | `edna run list --project demo` |
+| Compare calculations | `edna run compare RUN_A RUN_B` |
+| Review engineering decisions | `edna decisions --project demo` |
+| Render a lineage diagram | `edna graph results.csv --scope full --view` |
+| Export a study | `edna export --project demo --output demo.json` |
+| Preview an import | `edna import demo.json --dry-run` |
+
+## How EDNA handles files and history
+
+- **Versions.** Snapshot mode gives changed content a new DNA token and links it to the previous version. WIP mode keeps the token and updates its hash. Archive the original files separately if you need to recover earlier bytes.
+- **Moves and copies.** Move a file with its sidecar, then run `edna rescan .` to reconcile paths. A copy without a sidecar gets its own identity when the original is present. If both copies carry the same sidecar, EDNA reports a conflict.
+- **Inspection and repair.** Human `edna show` can update paths and restore missing sidecars. Use `edna inspect` or `edna --json show` for read-only inspection.
+- **Sharing.** Exported bundles contain metadata, linked records and related projects. Review them before sharing and transfer the engineering files separately.
+- **Offline use.** The browser graph viewer loads Mermaid from a CDN. Generate Mermaid or DOT text offline with `edna graph results.csv --format dot` or `--format mermaid`.
+
+## Documentation and development
+
+- [Command reference](USAGE.md)
+- [Worked CFD study and run matching](docs/STUDY.md)
+- [Data model, migrations and recovery](docs/DATA_MODEL.md)
+
+To run the full suite, including the MCP stdio integration test, install the test tools from the checkout.
+
+```bash
+python -m pip install -e '.[mcp]' pytest
+python -m pytest -q
+```
+
+[Project website](https://jamia97.github.io/edna/) · [Contact](mailto:edna.dev.tool@gmail.com) · [License](LICENSE)

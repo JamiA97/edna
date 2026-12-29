@@ -65,7 +65,7 @@ def lookup_by_path(conn, path: str) -> Optional[dict]:
     Side Effects:
         Database read.
     """
-    return fetchone(conn, "SELECT * FROM artefacts WHERE path = ?", [normalize_path(path)])
+    return fetchone(conn, "SELECT * FROM artefacts WHERE path = ? ORDER BY id DESC LIMIT 1", [normalize_path(path)])
 
 
 def lookup_by_hash(conn, file_hash: str) -> Optional[dict]:
