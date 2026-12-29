@@ -1,5 +1,7 @@
 # Local MCP
 
+For automatic setup use `edna agent install --target all` in the study. Start with `edna_discover` to find the project IDs and available operations. See [discovery](DISCOVERY.md).
+
 Install with `python -m pip install -e '.[mcp]'` in the checkout. Point a compatible client at the installed executable. Example host configuration
 
 ```json

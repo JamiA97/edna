@@ -24,7 +24,7 @@ from .machine import Group
 
 _database_option = ContextVar("database_option", default=None)
 
-app = typer.Typer(cls=Group, help="Engineering Memory / Design Lineage CLI. Use --json capabilities for agent commands including inspect, context, verify, impact, note, run and batch. Launch MCP with edna mcp serve.")
+app = typer.Typer(cls=Group, help="Engineering Memory / Design Lineage CLI. Start with edna discover --json or edna agent --help. Use --json capabilities for agent commands including inspect, context, verify, impact, note, run and batch. Launch MCP with edna mcp serve.")
 project_app = typer.Typer(help="Project management commands")
 app.add_typer(project_app, name="project")
 

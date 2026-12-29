@@ -4,20 +4,29 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "eng-dna"
-version = "1.0.0"
-description = "Engineering Memory / Design Lineage CLI"
+version = "1.1.0"
+description = "Local engineering provenance, simulation history and shared memory for AI agents via MCP, Python and CLI"
 readme = "README.md"
 requires-python = ">=3.10"
 authors = [{name = "Eng DNA"}]
 dependencies = [
     "typer>=0.12",
+    "tomli>=2; python_version < '3.11'",
 ]
+
+keywords = ["engineering", "mcp", "provenance", "agent-memory", "simulation", "multi-agent"]
+
+[project.urls]
+Homepage = "https://jamia97.github.io/edna/"
+Repository = "https://github.com/JamiA97/edna"
+Documentation = "https://github.com/JamiA97/edna/blob/master/docs/DISCOVERY.md"
 
 [project.optional-dependencies]
 mcp = ["mcp>=1.18,<2"]
 
 [project.scripts]
 edna = "eng_dna.cli:app"
+eng-dna = "eng_dna.cli:app"
 
 [tool.pytest.ini_options]
 minversion = "8.0"
@@ -30,9 +39,12 @@ pythonpath = [
 ]
 
 [tool.setuptools.data-files]
-"share/edna/docs" = ["docs/*.md", "USAGE.md"]
-"share/edna/skills/edna" = ["skills/edna/SKILL.md"]
-"share/edna/skills/edna-handover" = ["skills/edna-handover/SKILL.md"]
-"share/edna/skills/edna-impact-analysis" = ["skills/edna-impact-analysis/SKILL.md"]
-"share/edna/skills/edna-project-onboarding" = ["skills/edna-project-onboarding/SKILL.md"]
-"share/edna/skills/edna-record-run" = ["skills/edna-record-run/SKILL.md"]
+"share/edna/docs" = ["docs/*.md", "USAGE.md", "server.json", "llms.txt", "examples/engineering-swarm/study.py"]
+
+[tool.setuptools]
+include-package-data = false
+packages = ["eng_dna", "eng_dna.skills"]
+package-dir = {eng_dna = "src/eng_dna", "eng_dna.skills" = "skills"}
+
+[tool.setuptools.package-data]
+"eng_dna.skills" = ["*/SKILL.md"]

@@ -7,7 +7,8 @@ from pathlib import Path
 
 from typer.core import TyperGroup
 
-from .api import Client, failure
+from .api import Client, failure, response
+from .installer import configure, parse_agent
 from .schemas import CATALOG, schema
 
 POSITIONALS = {
@@ -64,6 +65,9 @@ def parse(argv):
     if not rest:
         raise ValueError("Choose an operation. Try edna capabilities")
     name = rest.pop(0)
+    if name == "agent":
+        setup = parse_agent(Parser, rest)
+        return options, "agent " + setup.action, setup
     if name in ("run", "project", "note", "mcp") and rest:
         name += " " + rest.pop(0)
     if name == "mcp serve" and not rest:
@@ -123,12 +127,14 @@ def run(argv):
             author=opts.author or "cli",
             session=opts.session,
         )
-        if name == "mcp serve":
+        if name.startswith("agent "):
+            result = response(name, configure(client, fields.action, fields))
+        elif name == "mcp serve":
             from .mcp_server import serve
 
             serve(client)
             return 0
-        if not opts.workspace:
+        elif not opts.workspace:
             for key in (
                 "target",
                 "parent",
@@ -153,7 +159,8 @@ def run(argv):
                         item if item.startswith("edna_") else str(Path(item).resolve())
                         for item in fields[key]
                     ]
-        result = client.call(name, **fields)
+        if not name.startswith("agent "):
+            result = client.call(name, **fields)
     except (OSError, ValueError, ImportError) as exc:
         result = failure(name, exc)
     print(
@@ -175,7 +182,8 @@ class Group(TyperGroup):
         machine = any(arg.split("=")[0] in ("--json", *GLOBAL[1:]) for arg in argv)
         if machine or (
             words
-            and words[0] in ({name.split()[0] for name in CATALOG} | {"mcp"}) - LEGACY
+            and words[0]
+            in ({name.split()[0] for name in CATALOG} | {"mcp", "agent"}) - LEGACY
         ):
             status = run(argv)
             if kwargs.get("standalone_mode", True):

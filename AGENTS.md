@@ -1,4 +1,13 @@
 # EDNA Coding Agent Specification
+
+## Finding engineering studies
+
+Use `edna discover --json` in the study directory or call `edna_discover` over MCP.
+Review the project context and handover before working with tracked files. See
+[the agent guide](docs/AGENT_GUIDE.md) for provenance workflows and
+[the discovery guide](docs/DISCOVERY.md) for installation. The source checkout
+itself does not require an engineering database.
+
 This file defines how the OpenAI CODEX coding agent operates within the EDNA repository.
 It establishes architecture conventions, safety rules, documentation expectations, and
 behavioural constraints. The goal is to ensure consistent, safe, high-quality improvements

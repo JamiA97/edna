@@ -32,6 +32,7 @@ def register(name, description, required="", optional="", level=0):
     CATALOG[name] = (description, required.split(), optional.split(), level)
 
 
+register("discover", "Start here to identify a study, project IDs, run counts and available operations.")
 register("capabilities", "List supported operations and access levels.")
 register("schema", "Describe request and response formats.", "", "operation")
 register("status", "Identify workspace, schema and access profile.")

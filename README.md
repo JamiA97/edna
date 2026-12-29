@@ -1,5 +1,7 @@
 # EDNA · Engineering Design DNA
 
+<!-- mcp-name: io.github.JamiA97/edna -->
+
 EDNA tracks how engineering files, calculations and decisions fit together. Engineers and AI agents can trace a result back to its inputs, check what changed and leave a handover for the next session.
 
 For example, if a mesh changes after a CFD run, EDNA can show which results used the earlier mesh and which reports depend on those results.
@@ -28,6 +30,36 @@ python -m pip install -e '.[mcp]'
 ```
 
 **Upgrading an existing study?** Back up `eng_dna.db`, then run `edna --json init` in the study directory to apply the schema migration. Check the selected database and migration status with `edna --json status`.
+
+## Give agents access to a study
+
+EDNA 1.1 lets an agent find the local study, see what it can do and pick up another worker’s handover. From an existing study directory with EDNA installed, preview the setup and choose a host.
+
+```bash
+edna discover --json
+edna agent install --target codex --dry-run
+edna agent install --target codex
+```
+
+For a **new study**, use `edna agent init` to create the database and install all integrations. Choose `--target claude`, `generic`, `codex` or `all` to limit the setup. Use `edna agent install --global` for user-wide skills and `edna agent remove --target codex` to remove a project integration.
+
+The installer merges instructions, installs five skills and configures a read-only MCP server. Enable the MCP extra and put `edna` on your host’s PATH. Restart the agent session after setup. In a fresh session, ask **“Which design did we select, what evidence supports it and what should I do next?”**
+
+Discovery works before initialisation. In an existing study it reports the workspace, project IDs, tracked artefacts, run counts, handovers and available operations. MCP clients can call `edna_discover`. Use `edna --json schema` for request formats.
+
+[Installation and removal](docs/DISCOVERY.md) · [Agent index](llms.txt) · [MCP Registry manifest](server.json)
+
+### Run the five-worker example
+
+From the repository root, choose an unused output directory.
+
+```bash
+python examples/engineering-swarm/study.py demo-study
+edna --workspace demo-study discover --json
+edna --workspace demo-study --json trace report.md
+```
+
+Five separate Python processes design candidates, score them, select one, verify its files and write a report. They share only the study. The example uses a synthetic score and runs locally without a model account or CFD solver. [Follow the handover across sessions](docs/SWARM_GUIDE.md).
 
 ## Try a study in five minutes
 

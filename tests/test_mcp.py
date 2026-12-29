@@ -40,6 +40,8 @@ def test_stdio(tmp_path):
             async with mcp.ClientSession(*streams) as session:
                 await session.initialize()
                 names = {t.name for t in (await session.list_tools()).tools}
+                discovery = await session.call_tool("edna_discover", {})
+                assert discovery.structuredContent["data"]["profile"] == profile
                 assert "edna_inspect" in names
                 assert ("edna_tag" in names) == (profile == "contributor")
                 assert "edna_project_delete" not in names

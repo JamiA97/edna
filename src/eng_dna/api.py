@@ -9,6 +9,7 @@ from pathlib import Path
 from . import __version__, artefacts, db, operations, sync
 from . import queries as q
 from . import records as rec
+from .discovery import configured_database, discover
 from .schemas import CATALOG, PROFILES, RESPONSE, VERSION, Problem, schema, validate
 
 
@@ -120,16 +121,28 @@ class Client:
             return response(
                 name, {"requests": {k: schema(k) for k in names}, "response": RESPONSE}
             )
-        path = db.resolve_db_path(
-            self.database, require_exists=name != "init", start=self.root
+        configured = None if self.database else configured_database(self.root)
+        path = configured or db.resolve_db_path(
+            self.database,
+            require_exists=name not in ("init", "discover"),
+            start=self.root,
         )
-        if name == "init" and self.root and not self.database:
+        if (
+            name in ("init", "discover")
+            and self.root
+            and not self.database
+            and not configured
+        ):
             path = (self.root / db.DB_FILENAME).resolve()
+        if name not in ("init", "discover") and not path.exists():
+            raise FileNotFoundError(path)
         if name == "init" and args.get("path"):
             path = ((self.root or Path.cwd()) / args["path"] / db.DB_FILENAME).resolve()
         root = self.root or path.parent
         if self.root and not path.is_relative_to(root):
             raise PermissionError("Database outside workspace")
+        if name == "discover" and not path.exists():
+            return response(name, discover(root, path, self.profile))
         if name == "init":
             db.init_db(path)
             return response(name, {"database": path})
@@ -152,6 +165,10 @@ class Client:
                         "SCHEMA_TOO_NEW", "Upgrade EDNA to open this database"
                     )
                 migrated = version == 1
+            if name == "discover":
+                return response(
+                    name, discover(root, path, self.profile, conn, migrated)
+                )
             if name == "status":
                 return response(
                     name,

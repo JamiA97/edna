@@ -261,3 +261,12 @@ Use `edna --json capabilities` for the catalogue, `edna schema --json` for all i
 Human `show` can repair metadata. JSON `show` and `inspect` are read-only. A bare copy gets a separate identity when the original exists. A copied sidecar with a live original raises a conflict. Review both paths before deciding which sidecar belongs to the file. A rescan reports reconciliation failures and exits with status 1 if any occurred.
 
 See the [full interface](docs/MACHINE_INTERFACE.md) and [worked study](docs/STUDY.md).
+
+## EDNA 1.1 discovery
+
+- `edna discover --json` reports workspace readiness, current capabilities, projects and run counts without creating files.
+- `edna agent init` creates or migrates the study and installs discovery files.
+- `edna agent install` and `edna agent remove` manage local integrations. Add `--global` for user skills only.
+- All three setup commands support `--dry-run` and `--target codex|claude|generic|all`. They require maintainer access and are CLI-only.
+
+[Setup details](docs/DISCOVERY.md) and [multi-agent demo](docs/SWARM_GUIDE.md).
