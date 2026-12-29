@@ -14,9 +14,22 @@ rotor.step ──► mesh.dat ──► results.csv ──► report.md
 
 EDNA runs locally. A SQLite database stores the history, and a small `.edna` file beside each tracked file records its identity and SHA-256 hash. Tracking leaves the engineering file’s contents intact.
 
-## Install from this repository
+## Install from PyPI
 
-Use Python 3.10 or later. From the checkout, run the following in a virtual environment.
+Use Python 3.10 or later in a virtual environment. Install the CLI, Python client and MCP server together.
+
+```bash
+python -m pip install 'eng-dna[mcp]'
+edna discover --json
+```
+
+For CLI and Python only, install `eng-dna`. MCP hosts that support registry search can look up `io.github.JamiA97/edna` and select the study directory.
+
+[PyPI package](https://pypi.org/project/eng-dna/) · [Official MCP Registry entry](https://registry.modelcontextprotocol.io/v0/servers/io.github.JamiA97%2Fedna/versions/latest)
+
+### Install from this repository
+
+For development, run these commands from the checkout.
 
 ```bash
 python -m pip install -e .
