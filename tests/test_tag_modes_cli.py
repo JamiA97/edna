@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import re
+
 from typer.testing import CliRunner
 
 from eng_dna import artefacts
@@ -65,5 +67,6 @@ def test_cli_tag_wip_updates_in_place(tmp_path, monkeypatch) -> None:
 def test_tag_help_mentions_mode() -> None:
     result = runner.invoke(app, ["tag", "--help"])
     assert result.exit_code == 0
-    assert "--mode" in result.stdout
-    assert "snapshot" in result.stdout and "wip" in result.stdout
+    help_text = re.sub(r"\x1b\[[0-9;]*m", "", result.stdout)
+    assert "--mode" in help_text
+    assert "snapshot" in help_text and "wip" in help_text
