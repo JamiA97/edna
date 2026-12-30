@@ -2,7 +2,7 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.JamiA97/edna",
   "title": "EDNA Engineering Design DNA",
-  "description": "Local engineering provenance, simulation history, dependency checks and agent handovers.",
+  "description": "Trace engineering files, brief agents, review failures and compare proposed runs with past results.",
   "repository": {
     "url": "https://github.com/JamiA97/edna",
     "source": "github"

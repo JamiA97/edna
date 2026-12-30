@@ -14,14 +14,14 @@ rotor.step ──► mesh.dat ──► results.csv ──► report.md
 
 EDNA runs locally. A SQLite database stores the history, and a small `.edna` file beside each tracked file records its identity and SHA-256 hash. Tracking leaves the engineering file’s contents intact.
 
-**EDNA 1.2 adds engineering memory for the next worker.** Get a [bounded project briefing](#pick-up-the-next-session), review failed attempts and compare a proposed calculation with earlier runs. Use the [source installation](#install-from-this-repository) for 1.2 until the package release. Existing 1.1 databases need no migration.
+**EDNA 1.2 adds engineering memory for the next worker.** Get a [bounded project briefing](#pick-up-the-next-session), review failed attempts and compare a proposed calculation with earlier runs. Check for version 1.2.0 or later with `edna --version`. Existing 1.1 databases need no migration.
 
 ## Install from PyPI
 
 Use Python 3.10 or later in a virtual environment. Install the CLI, Python client and MCP server together.
 
 ```bash
-python -m pip install 'eng-dna[mcp]'
+python -m pip install --upgrade 'eng-dna[mcp]>=1.2.0'
 edna discover --json
 ```
 
