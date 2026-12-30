@@ -6,7 +6,7 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 
-from . import __version__, artefacts, db, operations, sync
+from . import __version__, artefacts, db, memory, operations, sync
 from . import queries as q
 from . import records as rec
 from .discovery import configured_database, discover
@@ -231,6 +231,11 @@ class Client:
                     "dna": data.get("dna"),
                     "failures": data.get("failures"),
                 }
+                if name == "batch":
+                    details["refs"] = [
+                        ref for item in data["items"]
+                        if (ref := item.get("id") or item.get("dna"))
+                    ]
                 conn.execute(
                     "INSERT INTO audit(operation,author,session,details) VALUES(?,?,?,?)",
                     (name, self.author, self.session, json.dumps(details)),
@@ -343,6 +348,8 @@ class Client:
             if q.compute_file_hash(path) != row["hash"]:
                 raise Problem("VERSION_CONFLICT", "File changed while tagging")
             return q.summary(conn, row)
+        if name in ("brief", "failures", "precedent"):
+            return memory.query(conn, name, a)
         if name == "note add":
             return rec.add_note(conn, a, self.author, self.session)
         if name in ("note list", "decisions", "issues", "handover"):

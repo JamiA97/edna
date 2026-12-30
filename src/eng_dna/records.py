@@ -24,7 +24,13 @@ def notes(conn, args):
             SELECT 1 FROM memory_links l JOIN artefacts a ON a.dna_token=l.dna
             JOIN artefact_projects p ON p.artefact_id=a.id WHERE l.memory=m.id AND p.project_id=?)))""")
         params.extend([args["project"], args["project"]])
-    for key in ("run", "kind"):
+    state = args.get("state", "all")
+    if state != "all":
+        prefix = "" if state == "superseded" else "NOT "
+        criteria.append(prefix + "EXISTS(SELECT 1 FROM memory n WHERE n.supersedes=m.id)")
+    if state == "unresolved":
+        criteria.append("m.review IN ('proposed','reviewed') AND m.kind IN ('hypothesis','question','issue','task')")
+    for key in ("run", "kind", "review"):
         if key in args:
             criteria.append(f"m.{key}=?")
             params.append(args[key])
@@ -66,6 +72,12 @@ def add_note(conn, args, author, session):
         pid = pid or run["project"]
     if not links and not pid and not args.get("run"):
         raise ValueError("Supply project, run or target")
+    if "supersedes" in args:
+        old = conn.execute(
+            "SELECT project FROM memory WHERE id=?", (args["supersedes"],)
+        ).fetchone()
+        if not old or old["project"] != pid:
+            raise ValueError("Superseded note must exist in the same project")
     key = "memo_" + uuid4().hex
     conn.execute(
         """INSERT INTO memory(id,kind,text,project,run,evidence,review,supersedes,author,session)

@@ -14,6 +14,9 @@ FEATURES = [
     "dependency_analysis",
     "execution_provenance",
     "engineering_memory",
+    "project_briefings",
+    "failure_history",
+    "precedent_search",
     "agent_discovery",
 ]
 

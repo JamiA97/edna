@@ -101,7 +101,7 @@ def parse(argv):
             kwargs.update(dest=key, required=key in spec["required"])
         if field["type"] == "boolean":
             kwargs["action"] = "store_true"
-        elif key in ("manifest", "parameters", "items"):
+        elif key in ("manifest", "parameters", "proposal", "items"):
             kwargs["type"] = document
         elif field["type"] == "array":
             kwargs["action"] = "append"

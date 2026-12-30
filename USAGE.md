@@ -270,3 +270,50 @@ See the [full interface](docs/MACHINE_INTERFACE.md) and [worked study](docs/STUD
 - All three setup commands support `--dry-run` and `--target codex|claude|generic|all`. They require maintainer access and are CLI-only.
 
 [Setup details](docs/DISCOVERY.md) and [multi-agent demo](docs/SWARM_GUIDE.md).
+
+## Engineering memory in 1.2
+
+These queries work with the existing 1.1 database. Run them from the study directory. Use `--project ID` to select a project. For `brief` and `precedent`, EDNA can infer the project when the database contains exactly one.
+
+### Project briefing
+
+```bash
+edna brief --project demo --budget 2000 --json
+edna brief --project demo --focus geometry --json
+edna brief --project demo --since design-review --focus failures --json
+```
+
+- `--budget` accepts 256 to 100000 estimated tokens and defaults to 2000. EDNA budgets four UTF-8 bytes per token for the JSON data object, excluding the response envelope. Model token counts vary. Check `omitted` per section and `truncated` on individual entries. Retrieve full records via `note list`, `run show` or `inspect`.
+- `--focus` prioritises a case-insensitive substring of section names or record JSON. Try `validation`, `geometry` or `failures`. Other sections can fill remaining space.
+- `--since SESSION_ID` limits activity to changes after the session’s last audited project note, run or artefact write. Use distinct session IDs for separate shifts. Current objectives, constraints, baseline, decisions, facts, questions, hypotheses, tasks, issues and running work remain visible. Unknown sessions return `SESSION_NOT_FOUND`. Earlier batches without audited IDs can only be dated to the second and cannot establish a checkpoint alone.
+- The newest current accepted baseline supplies the reference run when linked. Attach it with `note add --kind baseline --run RUN_ID --review accepted --text "Reference design"`. Review states are recorded by contributors. Running records identify authors under `active_agents` and can be stale. Use `verify` to check the current file contents.
+
+### Knowledge and corrections
+
+```bash
+edna --session design-review note add --project demo --kind question --text "Is the mesh converged?"
+edna note list --project demo --state unresolved --kind hypothesis
+edna note list --project demo --state current --review accepted
+edna decisions --project demo --state superseded
+```
+
+New note kinds include `objective`, `baseline`, `fact`, `hypothesis`, `question`, `failure` and `inconclusive`. Existing kinds include `constraint`, `observation`, `assumption`, `decision`, `rationale`, `validation`, `rejection`, `proposal`, `issue`, `task` and `handover`. Supply `--text` and a project, run or target. Add `--evidence` for a citation. Reviews default to `proposed` and also support `reviewed`, `accepted` and `rejected`.
+
+Use `--supersedes MEMO_ID` when adding a replacement in the same project. The earlier note stays in history. A replacement takes effect immediately even if proposed. Use a separate proposal while an accepted decision remains in force. The read commands `note list`, `decisions`, `issues` and `handover` support `--review` and `--state all|current|superseded|unresolved`. The default includes history. Unresolved means a current proposed or reviewed hypothesis, question, issue or task.
+
+### Failed attempts and precedent
+
+```bash
+edna note add --run RUN_ID --kind failure --text "Residuals diverged" --evidence "solver.log line 314"
+edna failures --project demo --query diverged --json
+edna precedent --project demo --proposal '{"parameters":{"speed_rpm":12000}}' --json
+edna precedent --proposal candidate.json --limit 5 --offset 0 --json
+```
+
+Both queries return `total`, `items` and `next_offset`. The default page contains up to 25 items. Use `--limit` from 1 to 500 and pass the next offset to continue.
+
+`failures` groups failed runs and current failure, rejection, inconclusive or rejected notes by run. Standalone notes appear separately. An empty reasons list means no explanation was recorded. A successful solver run can still have a rejected design. The optional query matches a case-insensitive substring of the result JSON.
+
+`precedent` accepts an inline JSON object or file, for example `{"project":"demo","tool":"example-solver","parameters":{"speed_rpm":12000}}`. A flat parameter map also works. Project and tool are reserved at the top level. Tool restricts the search to that exact name. EDNA includes runs sharing at least one parameter key, including running and failed attempts. It ranks by the fraction of proposed keys with exactly equal JSON values, then fewer unknown and additional keys, then recency for project runs. Differences show both values. Check the attached attempt for metrics, validation, notes and file hashes. EDNA performs no unit conversion or engineering equivalence checks. Standalone notes have no run parameters and remain searchable through notes and failures.
+
+The Python calls are `client.call("brief", project="demo", budget=2000)`, `client.call("failures", project="demo")` and `client.call("precedent", project="demo", proposal={"speed_rpm":12000})`. MCP exposes `edna_brief`, `edna_failures` and `edna_precedent` in all profiles. Pass proposal objects directly in Python and MCP.

@@ -16,6 +16,7 @@ def test_stdio(tmp_path):
 
     client = Client(tmp_path / "eng_dna.db", profile="maintainer")
     assert client.call("init")["success"]
+    assert client.call("project add", project="p", name="Demo")["success"]
     (tmp_path / "rotor").write_text("geometry")
 
     async def scenario(profile):
@@ -43,6 +44,13 @@ def test_stdio(tmp_path):
                 discovery = await session.call_tool("edna_discover", {})
                 assert discovery.structuredContent["data"]["profile"] == profile
                 assert "edna_inspect" in names
+                for tool in ("edna_brief", "edna_failures", "edna_precedent"):
+                    assert tool in names
+                    args = {"project": "p"}
+                    if tool == "edna_precedent":
+                        args["proposal"] = {"rpm": 100}
+                    reply = await session.call_tool(tool, args)
+                    assert reply.structuredContent["success"]
                 assert ("edna_tag" in names) == (profile == "contributor")
                 assert "edna_project_delete" not in names
                 assert (await session.list_resource_templates()).resourceTemplates

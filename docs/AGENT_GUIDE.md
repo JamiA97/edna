@@ -14,3 +14,9 @@ Use EDNA for engineering provenance. Retrieve project context, verify inputs and
 ## Evaluation
 
 Use the disposable study in STUDY.md with a fresh session. Ask for the baseline inputs, prior decisions, changed files and steps required to rerun the analysis. Compare the answers against the seeded records. For a human or model benchmark, record time, tokens, files opened, missing dependencies, unnecessary runs and completeness of the handover with and without access to EDNA.
+
+## Engineering memory in 1.2
+
+Start with `edna brief --project ID --json`. Inspect omitted counts and any truncated entries. Fetch full evidence via `note list` and `run show`. Use `edna failures --project ID --json` to check for rejected approaches. Compare a planned run with `edna precedent --project ID --proposal candidate.json --json` before allocating solver time. Check differences, units and missing parameters even for a high match score.
+
+Record the explanation in a failure note with the run ID and evidence. Give each work session a distinct `--session` value so the next worker can request changes with `brief --since`. See the [command reference](../USAGE.md#engineering-memory-in-12).

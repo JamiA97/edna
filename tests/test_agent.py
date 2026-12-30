@@ -246,3 +246,130 @@ def test_complete_study(study, tmp_path):
             "parameters": {},
         },
     )["items"][0]["outputs_available"]
+
+
+def test_knowledge_lifecycle(study):
+    old = ok(study, "note add", project="p", kind="hypothesis", text="Test clearance")
+    assert ok(study, "note list", state="unresolved")["items"][0]["id"] == old["id"]
+    ok(study, "project add", project="q", name="Second")
+    assert not study.call(
+        "note add", project="q", kind="decision", text="No", supersedes=old["id"]
+    )["success"]
+    ok(
+        study,
+        "note add",
+        project="p",
+        kind="fact",
+        text="Measured",
+        review="accepted",
+        supersedes=old["id"],
+    )
+    assert ok(study, "note list", state="superseded")["items"][0]["id"] == old["id"]
+    assert not ok(study, "note list", state="unresolved")["items"]
+    assert (
+        ok(study, "note list", state="current", review="accepted")["items"][0]["kind"]
+        == "fact"
+    )
+    assert not study.call("brief")["success"]
+    assert "facts" not in ok(study, "brief", project="q")["sections"]
+
+
+def test_failure_evidence_and_precedent(study, tmp_path):
+    for rpm in (100, 200):
+        run = ok(
+            study,
+            "run start",
+            project="p",
+            tool="solver",
+            parameters={"rpm": rpm, "mesh": 1},
+        )
+        ok(study, "run finish", run=run["id"], status="failed")
+    ok(
+        study,
+        "note add",
+        run=run["id"],
+        kind="failure",
+        text="Diverged",
+        evidence="log:4",
+    )
+    ok(study, "note add", project="p", kind="rejection", text="Over budget")
+    failures = ok(study, "failures", project="p", limit=1)
+    assert failures["total"] == 3 and failures["next_offset"] == 1
+    assert ok(study, "failures", project="p", query="diverged")["items"][0][
+        "reasons"
+    ] == ["Diverged"]
+    proposal = {"project": "p", "parameters": {"rpm": 200, "mesh": 2, "angle": 3}}
+    path = tmp_path / "candidate.json"
+    path.write_text(json.dumps(proposal))
+    result = CliRunner().invoke(
+        app,
+        ["--workspace", str(tmp_path), "precedent", "--proposal", str(path), "--json"],
+    )
+    assert result.exit_code == 0, result.output
+    best = json.loads(result.output)["data"]["items"][0]
+    assert best["run"] == run["id"] and best["matched"] == ["rpm"]
+    assert best["unknown"] == ["angle"] and best["differences"]["mesh"]["previous"] == 1
+    assert best["attempt"]["notes"][0]["evidence"] == "log:4"
+    assert not ok(study, "precedent", proposal={"other": 1})["items"]
+    assert not study.call("precedent", proposal={})["success"]
+    assert not study.call("precedent", proposal=proposal, project="x")["success"]
+
+
+def test_session_brief(study, tmp_path):
+    key = ok(study, "run start", tool="solver", project="p", inputs=["mesh"])["id"]
+    ok(study, "run metric", run=key, name="eta", value=0.81, unit="1")
+    ok(study, "run finish", run=key, status="success")
+    ok(study, "note add", run=key, kind="baseline", review="accepted", text="Reference")
+    ok(study, "note add", project="p", kind="observation", text="Old")
+    later = Client(
+        tmp_path / "eng_dna.db", profile="contributor", session="later", author="solver"
+    )
+    ok(
+        later,
+        "batch",
+        items=[
+            {
+                "operation": "note add",
+                "arguments": {"kind": "observation", "text": "New", "project": "p"},
+            }
+        ],
+    )
+    ok(later, "run start", project="p", tool="mesh")
+    ok(later, "note add", project="p", kind="decision", text="Tentative")
+    sections = ok(study, "brief", since="study")["sections"]
+    assert sections["baseline_result"][0]["metrics"][0]["value"] == 0.81
+    assert [i["text"] for i in sections["observations"]] == ["New"]
+    assert sections["active_agents"][0]["author"] == "solver"
+    assert "decisions" not in sections and sections["proposals"]
+    assert "observations" not in ok(study, "brief", since="later")["sections"]
+    assert (
+        study.call("brief", since="missing")["errors"][0]["code"] == "SESSION_NOT_FOUND"
+    )
+    assert len(ok(study, "brief")["sections"]["artefacts"]) == 3
+
+
+def test_budget_focus(study):
+    for kind in (
+        "constraint",
+        "objective",
+        "failure",
+        "question",
+        "validation",
+        "issue",
+    ):
+        ok(
+            study,
+            "note add",
+            project="p",
+            kind=kind,
+            text="测试🔥" * 2000,
+            review="accepted",
+        )
+    for focus in ("failures", "validation", "geometry"):
+        result = ok(study, "brief", project="p", budget=256, focus=focus)
+        assert len(json.dumps(result, ensure_ascii=False).encode()) <= 256 * 4
+        assert result["estimated_tokens"] <= 256 and sum(result["omitted"].values())
+        assert next(iter(result["sections"])) == (
+            "artefacts" if focus == "geometry" else focus
+        )
+    assert not study.call("brief", budget=255)["success"]

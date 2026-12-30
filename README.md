@@ -14,6 +14,8 @@ rotor.step ──► mesh.dat ──► results.csv ──► report.md
 
 EDNA runs locally. A SQLite database stores the history, and a small `.edna` file beside each tracked file records its identity and SHA-256 hash. Tracking leaves the engineering file’s contents intact.
 
+**EDNA 1.2 adds engineering memory for the next worker.** Get a [bounded project briefing](#pick-up-the-next-session), review failed attempts and compare a proposed calculation with earlier runs. Use the [source installation](#install-from-this-repository) for 1.2 until the package release. Existing 1.1 databases need no migration.
+
 ## Install from PyPI
 
 Use Python 3.10 or later in a virtual environment. Install the CLI, Python client and MCP server together.
@@ -46,7 +48,7 @@ python -m pip install -e '.[mcp]'
 
 ## Give agents access to a study
 
-EDNA 1.1 lets an agent find the local study, see what it can do and pick up another worker’s handover. From an existing study directory with EDNA installed, preview the setup and choose a host.
+EDNA lets an agent find the local study, see what it can do and pick up another worker’s handover. From an existing study directory with EDNA installed, preview the setup and choose a host.
 
 ```bash
 edna discover --json
@@ -106,6 +108,33 @@ edna trace results.csv
 ```
 
 Finishing a successful run links its recorded inputs to its outputs. The trace now leads from `results.csv` through `mesh.dat` to `rotor.step`.
+
+### Pick up the next session
+
+Continue the example above. Record what the team accepted, link the reference run and leave an open question.
+
+```bash
+edna --session review note add --project demo --kind objective --review accepted \
+  --text "Improve efficiency at 12000 rpm"
+edna --session review note add --run "$RUN" --kind baseline --review accepted \
+  --text "Use this mesh for the comparison" --evidence results.csv
+edna --session review note add --project demo --kind question \
+  --text "Does a finer mesh change the result?"
+edna brief --project demo --budget 2000 --json
+edna note list --project demo --state unresolved --json
+```
+
+Before paying for another solver run, look up earlier attempts and the evidence behind each outcome.
+
+```bash
+edna failures --project demo --json
+edna precedent --project demo --proposal '{"parameters":{"speed_rpm":12000}}' --json
+edna brief --project demo --since review --focus validation --json
+```
+
+The example has one matching run and no failures. The briefing keeps the accepted baseline and its metrics visible across sessions. Check omitted counts and truncated entries before relying on a small briefing. A parameter match alone cannot establish that a result is reusable.
+
+Agents can call `edna_brief`, `edna_failures` and `edna_precedent` with read-only MCP access. See the [engineering memory reference](USAGE.md#engineering-memory-in-12) for Python calls, review states, session boundaries and ranking.
 
 ### Check the impact of an edit
 

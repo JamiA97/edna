@@ -2,9 +2,10 @@
 
 VERSION = "1.0"
 PROFILES = ("read-only", "contributor", "maintainer")
-KINDS = "decision observation assumption constraint rationale issue task handover validation rejection proposal".split()
+KINDS = "decision observation assumption constraint rationale issue task handover validation rejection proposal objective baseline fact hypothesis question failure inconclusive".split()
 ENUMS = {
     "kind": KINDS,
+    "state": ["all", "current", "superseded", "unresolved"],
     "mode": ["snapshot", "wip"],
     "scope": ["ancestors", "descendants", "full"],
     "detail": ["brief", "standard", "full"],
@@ -21,7 +22,7 @@ ENUMS = {
 }
 ARRAYS = {"tag", "parents", "targets", "projects", "inputs", "outputs"}
 FLAGS = {"force", "purge_sidecars", "force_overwrite"}
-NUMBERS = {"limit": (1, 500), "offset": (0, 10000000), "depth": (0, 50)}
+NUMBERS = {"budget": (256, 100000), "limit": (1, 500), "offset": (0, 10000000), "depth": (0, 50)}
 CATALOG = {}
 PAGE = "limit offset"
 FOCUS = "target project"
@@ -114,12 +115,25 @@ register(
     "target targets project run evidence review supersedes",
     1,
 )
+register(
+    "brief",
+    "Build a project briefing. Prioritise a focus term, limit activity since a session and set an approximate token budget (default 2000).",
+    "", "project budget focus since",
+)
+register(
+    "failures", "Review failed runs, rejections and inconclusive evidence.",
+    "project", "query " + PAGE,
+)
+register(
+    "precedent", "Compare proposal parameters against recorded attempts. Supply a JSON object with parameters and optional project and tool.",
+    "proposal", "project " + PAGE,
+)
 for name in ("note list", "issues", "decisions", "handover"):
     register(
         name,
         "Retrieve attributed memory, newest first.",
         "",
-        "target project run kind query " + PAGE,
+        "target project run kind query review state " + PAGE,
     )
 register(
     "run start",
@@ -181,7 +195,7 @@ def prop(key):
         return {"type": "integer", "minimum": low, "maximum": high}
     if key in FLAGS or key == "dry_run":
         return {"type": "boolean"}
-    if key in ("parameters", "manifest"):
+    if key in ("parameters", "manifest", "proposal"):
         return {"type": "object"}
     if key == "value":
         return {"type": "number"}

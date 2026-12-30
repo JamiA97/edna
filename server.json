@@ -7,12 +7,12 @@
     "url": "https://github.com/JamiA97/edna",
     "source": "github"
   },
-  "version": "1.1.0",
+  "version": "1.2.0",
   "packages": [
     {
       "registryType": "pypi",
       "identifier": "eng-dna",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "runtimeHint": "uvx",
       "runtimeArguments": [
         {
