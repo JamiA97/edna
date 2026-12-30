@@ -22,7 +22,7 @@ Repository = "https://github.com/JamiA97/edna"
 Documentation = "https://github.com/JamiA97/edna/blob/master/docs/DISCOVERY.md"
 
 [project.optional-dependencies]
-mcp = ["mcp>=1.18,<2"]
+mcp = ["mcp>=1.18,<3"]
 
 [project.scripts]
 edna = "eng_dna.cli:app"
