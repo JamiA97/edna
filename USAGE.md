@@ -451,3 +451,7 @@ Only `validation record` writes. It accepts the validation options plus `--dry-r
 | inconclusive | 4 | false |
 
 Always inspect the response envelope. `success` indicates whether the operation executed. A failed engineering check can have `success=true`. Listing and showing reports use ordinary read-command exits. For Python, call `client.call("validate", run=run_id, rules=rules)` with a dictionary. MCP accepts the same fields in `edna_validate`.
+
+## Agent discovery in 1.5
+
+Use `edna --json run list --help` for field descriptions or `edna --json schema` for machine-readable inputs. For MCP, start with `edna_discover` and choose a tool from `data.workflows`. Read-only schemas include sample requests. Replace sample IDs with project, run and report IDs returned by the current workspace. See the [MCP guide](docs/MCP.md#choosing-tools-in-edna-15).

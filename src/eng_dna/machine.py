@@ -130,7 +130,10 @@ def parse(argv):
     ).split()
     for key in dict.fromkeys(positional + list(spec["properties"])):
         field = spec["properties"][key]
-        kwargs = {"default": argparse.SUPPRESS}
+        kwargs = {
+            "default": argparse.SUPPRESS,
+            "help": field["description"].replace("%", "%%"),
+        }
         if key in positional:
             flags = [key]
             if key not in spec["required"]:

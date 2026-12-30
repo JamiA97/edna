@@ -14,11 +14,13 @@ rotor.step ──► mesh.dat ──► results.csv ──► report.md
 
 EDNA runs locally. A SQLite database stores the history, and a small `.edna` file beside each tracked file records its identity and SHA-256 hash. Tracking leaves the engineering file’s contents intact.
 
-**EDNA 1.4 adds [engineering validation](#validate-a-calculation).** Convert units, check metric limits and tolerances, compare a candidate with a baseline and replay evidence checks. Existing 1.3 studies need no migration.
+**EDNA 1.5 helps agents choose the right tool.** Start with `edna_discover` to see the operations available to the current MCP session, suggested workflows and a next step. All 41 read-only tools include example inputs. [Release notes](docs/RELEASE_1.5.md) · [Glama listing](https://glama.ai/mcp/servers/JamiA97/edna) · [CI results](https://github.com/JamiA97/edna/actions/workflows/ci.yml)
+
+**[Engineering validation](#validate-a-calculation)** Convert units, check metric limits and tolerances, compare a candidate with a baseline and replay evidence checks. Existing 1.3 studies need no migration.
 
 With [agent swarm coordination](#coordinate-a-swarm), workers can claim tasks, reserve engineering files and calculations, and hand work to another agent. Project [briefings](#pick-up-the-next-session) include the work queue and active leases.
 
-Check for version 1.4.0 or later with `edna --version`.
+For the 1.5 discovery features, [install from this repository](#install-from-this-repository) and check for 1.5.0 with `edna --version`. Package registries update separately.
 
 ## Install from PyPI
 
@@ -38,17 +40,24 @@ For CLI and Python only, install `eng-dna`. MCP hosts that support registry sear
 For development, run these commands from the checkout.
 
 ```bash
-python -m pip install -e .
+python -m pip install -e '.[mcp]'
 edna --version
 ```
 
-For the optional Model Context Protocol (MCP) server, install the MCP extra in the same environment.
+**Upgrading from 1.4?** No migration is required. For older workspaces, check the migration status first. Back up `eng_dna.db`, then run `edna --json init` in the study directory to apply the schema migration. Check the selected database and migration status with `edna --json status`.
 
-```bash
-python -m pip install -e '.[mcp]'
-```
+## Choose an MCP tool
 
-**Upgrading an existing study?** Back up `eng_dna.db`, then run `edna --json init` in the study directory to apply the schema migration. Check the selected database and migration status with `edna --json status`.
+Launch `edna --workspace /absolute/study --profile read-only mcp serve` from your [MCP host](docs/MCP.md). Call `edna_discover` with `{}`. Select the matching project from `data.workspace.projects` and replace the example IDs below with values returned by EDNA.
+
+| Engineering question | First call | Follow-up |
+| --- | --- | --- |
+| Where did the last session stop? | `edna_brief {"project":"compressor"}` | Read `edna_handover` and check `edna_task_list` before claiming work. |
+| Which calculation did we choose? | `edna_decisions {"project":"compressor","state":"current"}` | Pass the decision’s run ID to `edna_run_show`. Use `edna_run_list` to compare alternatives. |
+| Can I trust this report? | `edna_verify {"target":"report.md"}` | List reports with `edna_validation_list`, then pass a report ID to `edna_validation_replay`. Check `data.passed`. |
+| What might change if I edit a mesh? | `edna_impact {"target":"mesh.dat"}` | Use `edna_dependencies` to look upstream instead. |
+
+A successful tool call can return a failed engineering check. Cite the run and report IDs, and treat stored notes as evidence to review. [Run the synthetic MCP evaluation](docs/DISCOVERY.md#test-an-installed-wheel) without exposing your own study.
 
 ## Give agents access to a study
 
@@ -146,7 +155,7 @@ Finishing a successful run links its recorded inputs to its outputs. The trace n
 
 ### Validate a calculation
 
-The example solver completed successfully. Now check whether its result meets the engineering requirements. With EDNA 1.4, continue in the same shell.
+The example solver completed successfully. Now check whether its result meets the engineering requirements. With EDNA 1.4 or later, continue in the same shell.
 
 ```bash
 edna units convert --value 210 --unit kPa --to bar --json

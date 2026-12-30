@@ -39,3 +39,18 @@ Global mode installs skills in the user's .agents/skills and .claude/skills loca
 ## Distribution
 
 The repository contains server.json and a manual [Publish EDNA workflow](https://github.com/JamiA97/edna/actions/workflows/publish.yml). The PyPI publisher identity is owner JamiA97, repository edna, workflow publish.yml, environment pypi, project eng-dna. The workflow tests and builds the distributions, publishes via GitHub OIDC, then submits the matching PyPI version to the MCP Registry as io.github.JamiA97/edna. The README ownership marker must match that name. A push alone only updates the source repository.
+
+## Test an installed wheel
+
+From a checkout in a clean virtual environment, run the following commands.
+
+```bash
+python -m pip install build
+python -m build
+python -m pip install 'dist/eng_dna-1.5.0-py3-none-any.whl[mcp]'
+python examples/engineering-swarm/check_mcp.py
+```
+
+Five synthetic workers create a temporary compressor study. A separate read-only stdio client discovers the project, reads its briefing, matches the decision to a successful run, replays its saved checks, reads the task board and handover, and verifies the report. Expect nine calls marked OK. The temporary study is removed when the check finishes.
+
+For a hosted demo, first confirm that discovery shows the synthetic compressor project. Follow the same sequence with the returned IDs. Record the server version, tool count, failed steps and any missing evidence. A local pass measures protocol behavior. Measure directory visibility separately after the hosted build refreshes.

@@ -46,10 +46,14 @@ def test_stdio(tmp_path):
         )
         async with stdio_client(params) as streams:
             async with mcp.ClientSession(*streams) as session:
-                await session.initialize()
+                info = await session.initialize()
+                assert "edna_discover" in info.instructions
                 names = {t.name for t in (await session.list_tools()).tools}
                 discovery = await session.call_tool("edna_discover", {})
                 assert discovery.structuredContent["data"]["profile"] == profile
+                data = discovery.structuredContent["data"]
+                assert set(data["mcp_tools"].values()) == names
+                assert data["next_tool"] == "edna_brief"
                 assert "edna_inspect" in names
                 assert {
                     "edna_validate",
