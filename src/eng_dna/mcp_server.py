@@ -9,6 +9,8 @@ from .schemas import CATALOG, PROFILES, RESPONSE, schema
 RESOURCES = {
     ("projects", ""): ("project show", "project"),
     ("projects", "context"): ("context", "project"),
+    ("projects", "swarm"): ("swarm status", "project"),
+    ("projects", "tasks"): ("task list", "project"),
     ("projects", "decisions"): ("decisions", "project"),
     ("artefacts", ""): ("inspect", "target"),
     ("artefacts", "lineage"): ("graph", "target"),

@@ -13,6 +13,23 @@ from .schemas import CATALOG, schema
 
 POSITIONALS = {
     "schema": "operation",
+    "renew": "lease",
+    "release": "lease",
+    **{
+        "task " + action: "task"
+        for action in (
+            "show",
+            "claim",
+            "heartbeat",
+            "release",
+            "block",
+            "fail",
+            "complete",
+            "handoff",
+            "reopen",
+            "cancel",
+        )
+    },
     "project add": "project",
     "project show": "project",
     "project files": "project",
@@ -68,7 +85,19 @@ def parse(argv):
     if name == "agent":
         setup = parse_agent(Parser, rest)
         return options, "agent " + setup.action, setup
-    if name in ("run", "project", "note", "mcp") and rest:
+    if name in ("task", "swarm") and rest in (["--help"], ["-h"]):
+        group = Parser(
+            prog="edna " + name,
+            formatter_class=argparse.RawDescriptionHelpFormatter,
+            description="\n".join(
+                f"{op.split()[1]:12} {spec[0]}"
+                for op, spec in CATALOG.items()
+                if op.startswith(name + " ")
+            ),
+            epilog="Use --author NAME --session ID for writes. See each command's --help for fields.",
+        )
+        group.parse_args(rest)
+    if name in ("run", "project", "note", "mcp", "task", "swarm") and rest:
         name += " " + rest.pop(0)
     if name == "mcp serve" and not rest:
         return options, name, {}

@@ -458,6 +458,11 @@ def delete_project_record(conn, project_id: str) -> None:
     """
     with conn:
         conn.execute("DELETE FROM projects WHERE id = ?", (project_id,))
+        if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='audit'").fetchone():
+            conn.execute(
+                "INSERT INTO audit(operation,details) VALUES('coordination',?)",
+                (json.dumps({"action": "reset", "record": {"project": project_id}}),),
+            )
 
 
 def list_parents(conn, child_id: int) -> list[dict]:

@@ -14,7 +14,9 @@ rotor.step ──► mesh.dat ──► results.csv ──► report.md
 
 EDNA runs locally. A SQLite database stores the history, and a small `.edna` file beside each tracked file records its identity and SHA-256 hash. Tracking leaves the engineering file’s contents intact.
 
-**EDNA 1.2 adds engineering memory for the next worker.** Get a [bounded project briefing](#pick-up-the-next-session), review failed attempts and compare a proposed calculation with earlier runs. Check for version 1.2.0 or later with `edna --version`. Existing 1.1 databases need no migration.
+**EDNA 1.3 adds [agent swarm coordination](#coordinate-a-swarm).** Workers can claim tasks, reserve engineering files and calculations, and hand work to another agent. Project [briefings](#pick-up-the-next-session) include the work queue and active leases. Existing 1.2 studies need no migration.
+
+Use the [source installation](#install-from-this-repository) for 1.3 until the package release. Check your version with `edna --version`.
 
 ## Install from PyPI
 
@@ -75,6 +77,37 @@ edna --workspace demo-study --json trace report.md
 ```
 
 Five separate Python processes design candidates, score them, select one, verify its files and write a report. They share only the study. The example uses a synthetic score and runs locally without a model account or CFD solver. [Follow the handover across sessions](docs/SWARM_GUIDE.md).
+
+## Coordinate a swarm
+
+The five-worker example leaves one task open. From the checkout, inspect the queue and claim the report review for a five-minute window.
+
+```bash
+edna --workspace demo-study swarm status --project compressor --json
+edna --workspace demo-study task list --project compressor --status-filter ready --json
+edna --workspace demo-study --profile contributor --author reviewer --session review-1 \
+  task next --project compressor --ttl 300 --json
+```
+
+Keep the returned `data.id` and `data.lease`. Use the same author and session for each update. A second worker cannot claim the same task or reserve its files while the lease is active. To try the workflow without recording a review, return the task to the queue.
+
+```bash
+edna --workspace demo-study --profile contributor --author reviewer --session review-1 \
+  task release TASK_ID --lease LEASE_ID --json
+```
+
+| Goal | Command |
+|---|---|
+| Queue work | `task create --project compressor --title "Verify mesh" --priority 80` |
+| Check a file | `conflicts report.md --project compressor` |
+| Reserve a calculation | `reserve --manifest candidate.json --project compressor` |
+| Renew a claim | `task heartbeat TASK_ID --lease LEASE_ID --text "Checking inputs"` |
+| Pass work to another author | `task handoff TASK_ID --lease LEASE_ID --assignee verifier --text "Check units"` |
+| Follow changes | `swarm events --project compressor --after 0` |
+
+Use a shared local database and a distinct session per worker. Reservations coordinate cooperating clients. External editors and solvers can still change files, so keep verifying inputs. Expired claims return to the queue automatically when read. The orchestrator launches workers and runs the solver.
+
+See the [swarm guide](docs/SWARM_GUIDE.md) for a Python example, the [command reference](USAGE.md#swarm-coordination-in-13) for lifecycle rules and [MCP setup](docs/MCP.md) for worker permissions.
 
 ## Try a study in five minutes
 

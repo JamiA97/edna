@@ -27,6 +27,10 @@ def test_stdio(tmp_path):
                 "eng_dna.cli",
                 "--workspace",
                 str(tmp_path),
+                "--session",
+                "mcp-1",
+                "--author",
+                "worker",
                 "--profile",
                 profile,
                 "mcp",
@@ -53,6 +57,29 @@ def test_stdio(tmp_path):
                     assert reply.structuredContent["success"]
                 assert ("edna_tag" in names) == (profile == "contributor")
                 assert "edna_project_delete" not in names
+                assert {
+                    "edna_swarm_status",
+                    "edna_conflicts",
+                    "edna_task_list",
+                } <= names
+                assert ("edna_task_claim" in names) == (profile == "contributor")
+                if profile == "contributor":
+                    created = await session.call_tool(
+                        "edna_task_create", {"project": "p", "title": "Review"}
+                    )
+                    task = created.structuredContent["data"]["id"]
+                    claim = await session.call_tool("edna_task_claim", {"task": task})
+                    result = await session.call_tool(
+                        "edna_task_complete",
+                        {
+                            "task": task,
+                            "lease": claim.structuredContent["data"]["lease"],
+                        },
+                    )
+                    assert result.structuredContent["success"]
+                board = await session.call_tool("edna_swarm_status", {"project": "p"})
+                assert board.structuredContent["data"]["counts"] == {"completed": 1}
+                assert (await session.read_resource("edna://projects/p/tasks")).contents
                 assert (await session.list_resource_templates()).resourceTemplates
                 assert (await session.read_resource("edna://workspace/status")).contents
                 if profile == "contributor":

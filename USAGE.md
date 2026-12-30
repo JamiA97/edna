@@ -317,3 +317,58 @@ Both queries return `total`, `items` and `next_offset`. The default page contain
 `precedent` accepts an inline JSON object or file, for example `{"project":"demo","tool":"example-solver","parameters":{"speed_rpm":12000}}`. A flat parameter map also works. Project and tool are reserved at the top level. Tool restricts the search to that exact name. EDNA includes runs sharing at least one parameter key, including running and failed attempts. It ranks by the fraction of proposed keys with exactly equal JSON values, then fewer unknown and additional keys, then recency for project runs. Differences show both values. Check the attached attempt for metrics, validation, notes and file hashes. EDNA performs no unit conversion or engineering equivalence checks. Standalone notes have no run parameters and remain searchable through notes and failures.
 
 The Python calls are `client.call("brief", project="demo", budget=2000)`, `client.call("failures", project="demo")` and `client.call("precedent", project="demo", proposal={"speed_rpm":12000})`. MCP exposes `edna_brief`, `edna_failures` and `edna_precedent` in all profiles. Pass proposal objects directly in Python and MCP.
+
+## Swarm coordination in 1.3
+
+Run commands in a shared study or select it with `--workspace DIR`. For writes use `edna --profile contributor --author NAME --session ID` followed by the operation. Give every worker its own session. The host sets these values for MCP. Read operations support all profiles. All commands support `--json`. Inspect arguments with `edna schema "task create"`.
+
+### Tasks
+
+| Command | Behaviour |
+|---|---|
+| `task create --project P --title TEXT` | Add work. Optional `--description`, `--assignee AUTHOR`, `--priority 0..100` (default 50), repeated `--depends-on TASK`, repeated `--targets FILE`, `--resource NAME` and `--manifest JSON_OR_FILE`. |
+| `task list --project P` | Filter with `--assignee` or `--status-filter open\|claimed\|blocked\|failed\|completed\|cancelled\|ready`. Inspect `waiting_for` and `conflicts`. |
+| `task show TASK` | Read the current task, assignment, progress and prerequisites. |
+| `task claim TASK` | Claim an open task and reserve its resources in one transaction. |
+| `task next --project P` | Claim the highest priority ready task available to this author. Ties use creation order. Returns `NO_READY_TASK` when none qualify. |
+| `task heartbeat TASK --lease L` | Renew the claim, optionally with `--text PROGRESS`. |
+| `task complete TASK --lease L` | Finish work with optional `--text`, `--run` and `--evidence`. |
+| `task block TASK --lease L --text REASON` or `task fail TASK --lease L --text REASON` | Stop work and release resources. Optional `--run` and `--evidence`. |
+| `task release TASK --lease L` | Requeue work with its current assignment and optional `--text`. |
+| `task handoff TASK --lease L --assignee NAME --text TEXT` | Release resources and requeue for the named author. The recipient obtains a new lease by claiming. |
+| `task reopen TASK` | Requeue failed or blocked work. Optionally change `--assignee` or supply `--text`. |
+| `task cancel TASK --text REASON` | Cancel open, blocked or failed work. Completed and cancelled tasks are terminal. |
+
+Dependencies must already exist in the project. Only completion satisfies a prerequisite. Cancelling a prerequisite leaves dependants waiting. Cancel and replace affected work if plans change. The ready filter indicates satisfied dependencies and available resources. Assignment is checked separately when claiming. A `note add --kind task` entry remains an engineering note. Queue actionable work explicitly.
+
+### Reservations and calculations
+
+```bash
+edna conflicts mesh.dat --project demo
+edna --author solver --session s1 reserve mesh.dat --project demo --ttl 600 --reason "Remesh"
+edna reservations --project demo
+edna --author solver --session s1 renew LEASE_ID --ttl 600
+edna --author solver --session s1 release LEASE_ID
+```
+
+For `reserve` and `conflicts`, supply a tracked project file or DNA token, repeated `--targets`, a project-local `--resource NAME`, a calculation `--manifest`, or a combination. File reservations use workspace-relative paths across projects, including snapshots sharing a path. A conflict check is advisory. Only a successful reservation or task claim grants a lease. Concurrent claims for overlapping resources return `RESERVATION_CONFLICT`. Use `renew` and `release` for standalone leases and task commands for task leases.
+
+A calculation manifest uses the `run find` format. Supply `tool`, string `version`, `parameters` and nonempty `inputs`. Optional fields are `project`, `command` and `cwd`. Run `run find` first to look for reusable outputs. Example from the demo study
+
+```bash
+edna --author solver --session s1 reserve --project demo \
+  --manifest '{"tool":"solver","version":"1","parameters":{"rpm":12000},"inputs":["mesh.dat"]}'
+edna --author solver --session s1 run start --project demo --lease LEASE_ID \
+  --tool solver --version 1 --parameters '{"rpm":12000}' --inputs mesh.dat
+```
+
+The calculation key compares exact settings and verified input DNA tokens and hashes, independent of input order. Use the same workspace, project and fields for both calls. A calculation lease permits one guarded start. Renew during execution, record the run outcome and release the reservation or complete the task. A task retains the linked run on completion, blocking or failure. A reservation alone never schedules a calculation. Unguarded runs and external file edits remain possible.
+
+### Expiry, retries and monitoring
+
+- `--ttl` sets a lifetime of 1 to 86400 seconds on claims, `task next`, reservations, renewals and heartbeats. The default is 900. Renewal of work keeps the previous duration unless overridden. Times are Unix seconds. Renew well before `expires_at`.
+- The current author, session and lease must all match. Stop work on `NOT_OWNER` or `STALE_LEASE`. Expiry releases resources and reopens claims on the next read. It cannot stop an external process. Check for a still-running solver before reassigning work.
+- Use one `--request-id` per intended write and reuse it only for identical retries. Replays return the original response even after expiry. Check current ownership before resuming. Dry runs and failed batches leave no claims behind.
+- `swarm heartbeat --project P [--text ACTIVITY]` advertises presence independently of claims. Renew each claim separately. `swarm status --project P` shows worker sessions, counts, ready and blocked IDs, reservations and expiry. `brief` includes current workers, the work queue and standalone reservations within its budget.
+- `swarm events --project P --after 0 --limit 25` reads explicit transitions in audit order. Pass the returned `cursor` as the next `--after`. Continue while `has_more` is true. Cursor gaps are normal. Expiration is computed from time, so poll status too. Task lists and reservations accept `--limit` and `--offset`.
+- Coordination uses the local SQLite audit history. Back up the full database to retain it. Exported lineage bundles omit local assignments and leases. Author and session labels are self-reported. Use a trusted workspace.

@@ -20,3 +20,7 @@ Use the disposable study in STUDY.md with a fresh session. Ask for the baseline 
 Start with `edna brief --project ID --json`. Inspect omitted counts and any truncated entries. Fetch full evidence via `note list` and `run show`. Use `edna failures --project ID --json` to check for rejected approaches. Compare a planned run with `edna precedent --project ID --proposal candidate.json --json` before allocating solver time. Check differences, units and missing parameters even for a high match score.
 
 Record the explanation in a failure note with the run ID and evidence. Give each work session a distinct `--session` value so the next worker can request changes with `brief --since`. See the [command reference](../USAGE.md#engineering-memory-in-12).
+
+## Shared work in 1.3
+
+Read `swarm status` and the [swarm guide](SWARM_GUIDE.md). Claim assigned work before starting it, renew the lease during long operations and record the result or a handoff. A fresh session must claim its own lease. Check for running processes and verify file hashes before retrying expired work.

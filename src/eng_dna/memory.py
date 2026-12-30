@@ -5,7 +5,7 @@ from collections import defaultdict
 from itertools import zip_longest
 from sqlite3 import Connection
 
-from . import records
+from . import coordination, records
 from .queries import local, page
 from .schemas import Problem
 
@@ -151,6 +151,8 @@ def _activity(conn, project, session):
         "SELECT id,session,details,created FROM audit ORDER BY id"
     ):
         details = json.loads(event["details"])
+        if details.get("record", {}).get("project") == project and event["session"] == session:
+            checkpoint = event
         for ref in [details.get("id"), details.get("dna"), *details.get("refs", [])]:
             if ref in refs:
                 latest[ref] = event["id"]
@@ -246,6 +248,7 @@ def _sections(conn, project, notes, runs, args):
         if recent(file["dna"], file["updated_at"]):
             file["path"] = str(local(conn, file["path"]).relative_to(conn.root))
             sections["artefacts"].append(file)
+    sections.update(coordination.briefing(conn, project))
     return sections
 
 
@@ -256,7 +259,7 @@ def _size(value):
 def _brief(sections, args):
     budget = args.get("budget", 2000)
     focus = args.get("focus", "").casefold()
-    order = "objectives constraints baseline baseline_result decisions issues tasks questions hypotheses failures results validation artefacts handovers active_agents facts observations proposals".split()
+    order = "objectives constraints baseline baseline_result decisions work_queue workers reservations issues tasks questions hypotheses failures results validation artefacts handovers active_agents facts observations proposals".split()
     groups = [key for key in order if sections.get(key)]
     for key in groups:
         if focus:
@@ -292,6 +295,9 @@ def _brief(sections, args):
                     "id",
                     "dna",
                     "kind",
+                    "title",
+                    "assignee",
+                    "session",
                     "review",
                     "run",
                     "text",

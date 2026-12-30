@@ -5,6 +5,15 @@ PROFILES = ("read-only", "contributor", "maintainer")
 KINDS = "decision observation assumption constraint rationale issue task handover validation rejection proposal objective baseline fact hypothesis question failure inconclusive".split()
 ENUMS = {
     "kind": KINDS,
+    "status_filter": [
+        "open",
+        "claimed",
+        "blocked",
+        "completed",
+        "failed",
+        "cancelled",
+        "ready",
+    ],
     "state": ["all", "current", "superseded", "unresolved"],
     "mode": ["snapshot", "wip"],
     "scope": ["ancestors", "descendants", "full"],
@@ -20,9 +29,17 @@ ENUMS = {
         "historical",
     ],
 }
-ARRAYS = {"tag", "parents", "targets", "projects", "inputs", "outputs"}
+ARRAYS = {"depends_on", "tag", "parents", "targets", "projects", "inputs", "outputs"}
 FLAGS = {"force", "purge_sidecars", "force_overwrite"}
-NUMBERS = {"budget": (256, 100000), "limit": (1, 500), "offset": (0, 10000000), "depth": (0, 50)}
+NUMBERS = {
+    "ttl": (1, 86400),
+    "priority": (0, 100),
+    "after": (0, 9223372036854775807),
+    "budget": (256, 100000),
+    "limit": (1, 500),
+    "offset": (0, 10000000),
+    "depth": (0, 50),
+}
 CATALOG = {}
 PAGE = "limit offset"
 FOCUS = "target project"
@@ -33,7 +50,109 @@ def register(name, description, required="", optional="", level=0):
     CATALOG[name] = (description, required.split(), optional.split(), level)
 
 
-register("discover", "Start here to identify a study, project IDs, run counts and available operations.")
+# Coordination operations share the same permissions and schemas across transports.
+register(
+    "task create",
+    "Queue work with optional dependencies and exclusive resources.",
+    "project title",
+    "description priority depends_on assignee targets resource manifest",
+    1,
+)
+register(
+    "task list",
+    "List tasks by priority, readiness or state.",
+    "project",
+    "status_filter assignee " + PAGE,
+)
+register("task show", "Inspect a task and its outstanding dependencies.", "task")
+register(
+    "task claim",
+    "Atomically claim a ready task and reserve its resources.",
+    "task",
+    "ttl",
+    1,
+)
+register(
+    "task next",
+    "Claim the highest priority available task for this worker.",
+    "project",
+    "ttl",
+    1,
+)
+register(
+    "task heartbeat",
+    "Renew a claim and optionally record progress.",
+    "task lease",
+    "ttl text",
+    1,
+)
+register(
+    "task complete",
+    "Finish a claim with an optional result, evidence or run.",
+    "task lease",
+    "text evidence run",
+    1,
+)
+register("task release", "Return a claim to the queue.", "task lease", "text", 1)
+register(
+    "task handoff",
+    "Return work to the queue for a named worker.",
+    "task lease assignee text",
+    "",
+    1,
+)
+for action in ("block", "fail"):
+    register(
+        "task " + action,
+        "Stop a claim and record the reason.",
+        "task lease text",
+        "evidence run",
+        1,
+    )
+register("task reopen", "Requeue blocked or failed work.", "task", "assignee text", 1)
+register("task cancel", "Cancel unclaimed work and record why.", "task text", "", 1)
+register(
+    "reserve",
+    "Reserve files, a named resource or an exact calculation manifest.",
+    "project",
+    "target targets resource manifest ttl reason",
+    1,
+)
+register(
+    "conflicts",
+    "Check overlapping work before reserving.",
+    "project",
+    "target targets resource manifest",
+)
+register(
+    "reservations", "List current leases including task reservations.", "project", PAGE
+)
+register("renew", "Extend your standalone reservation in seconds.", "lease", "ttl", 1)
+register("release", "End your standalone reservation.", "lease", "", 1)
+register(
+    "swarm heartbeat",
+    "Advertise worker presence and current activity.",
+    "project",
+    "ttl text",
+    1,
+)
+register(
+    "swarm status",
+    "Inspect task counts, active workers, reservations and blockers.",
+    "project",
+)
+register(
+    "swarm events",
+    "Read project coordination events after an audit cursor.",
+    "project",
+    "after limit",
+)
+
+
+register(
+    "discover",
+    "Start here to identify a study, project IDs, run counts and available operations.",
+)
 register("capabilities", "List supported operations and access levels.")
 register("schema", "Describe request and response formats.", "", "operation")
 register("status", "Identify workspace, schema and access profile.")
@@ -118,15 +237,20 @@ register(
 register(
     "brief",
     "Build a project briefing. Prioritise a focus term, limit activity since a session and set an approximate token budget (default 2000).",
-    "", "project budget focus since",
+    "",
+    "project budget focus since",
 )
 register(
-    "failures", "Review failed runs, rejections and inconclusive evidence.",
-    "project", "query " + PAGE,
+    "failures",
+    "Review failed runs, rejections and inconclusive evidence.",
+    "project",
+    "query " + PAGE,
 )
 register(
-    "precedent", "Compare proposal parameters against recorded attempts. Supply a JSON object with parameters and optional project and tool.",
-    "proposal", "project " + PAGE,
+    "precedent",
+    "Compare proposal parameters against recorded attempts. Supply a JSON object with parameters and optional project and tool.",
+    "proposal",
+    "project " + PAGE,
 )
 for name in ("note list", "issues", "decisions", "handover"):
     register(
@@ -137,9 +261,9 @@ for name in ("note list", "issues", "decisions", "handover"):
     )
 register(
     "run start",
-    "Open a run and capture exact input versions.",
+    "Capture exact inputs. Optional lease verifies a calculation reservation.",
     "tool",
-    "project version parameters command cwd inputs",
+    "project version parameters command cwd inputs lease",
     1,
 )
 for name in ("input", "output"):

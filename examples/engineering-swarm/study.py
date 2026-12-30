@@ -28,8 +28,42 @@ def worker(root, role):
         return call("tag", target=filename, type=kind, projects=[PROJECT])["dna"]
 
     study = call("discover")["workspace"]
+    if role != "design":
+        claim = call("task next", project=PROJECT)
+        if claim["assignee"] != role:
+            raise RuntimeError("Unexpected work assignment")
+        try:
+            perform(role, root, call, save, study)
+        except Exception as exc:
+            call(
+                "task fail",
+                task=claim["id"],
+                lease=claim["lease"],
+                text=str(exc) or type(exc).__name__,
+            )
+            raise
+        call(
+            "task complete",
+            task=claim["id"],
+            lease=claim["lease"],
+            text=f"{role} finished",
+        )
+        return
+    perform(role, root, call, save, study)
+
+
+def perform(role, root, call, save, study):
     if role == "design":
         call("project add", project=PROJECT, name="Illustrative compressor study")
+        previous = None
+        for assignee in ROLES[1:]:
+            previous = call(
+                "task create",
+                project=PROJECT,
+                title=assignee,
+                assignee=assignee,
+                **({"depends_on": [previous["id"]]} if previous else {}),
+            )
         for angle in (20, 30, 40):
             save(f"blade-{angle}.json", json.dumps({"angle_deg": angle}), "geometry")
         return
@@ -93,6 +127,7 @@ def worker(root, role):
         target=dna,
         text="Review report.md before further work.",
     )
+    call("task create", project=PROJECT, title="Review report.md", targets=[dna])
     print(report)
 
 

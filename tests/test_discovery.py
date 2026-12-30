@@ -115,6 +115,9 @@ def test_fresh_study(tmp_path):
     )
     workspace = json.loads(result)["data"]["workspace"]
     assert workspace["tracked_artefacts"] == 7 and workspace["completed_runs"] == 3
+    board = Client(workspace=root).call("swarm status", project="compressor")["data"]
+    assert board["counts"] == {"completed": 4, "open": 1}
+    assert len(board["ready"]) == 1
     assert "blade-30.json" in (root / "report.md").read_text()
     assert (
         Client(workspace=root).call("handover", project="compressor")["data"]["items"][

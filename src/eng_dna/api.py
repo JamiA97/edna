@@ -6,7 +6,7 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 
-from . import __version__, artefacts, db, memory, operations, sync
+from . import __version__, artefacts, coordination, db, memory, operations, sync
 from . import queries as q
 from . import records as rec
 from .discovery import configured_database, discover
@@ -281,6 +281,8 @@ class Client:
             return artefacts.create_project(conn, pid, a["name"], a.get("description"))
         if pid:
             project = rec.project(conn, pid)
+        if coordination.handles(name):
+            return coordination.dispatch(conn, name, a, self.author, self.session)
         if name == "project show":
             return project
         if name == "project list":
@@ -366,6 +368,8 @@ class Client:
             return rec.compare(
                 rec.run_detail(conn, a["left"]), rec.run_detail(conn, a["right"])
             )
+        if name == "run start" and "lease" in a:
+            return coordination.start_run(conn, a, self.author, self.session)
         if name.startswith("run "):
             return rec.record_run(conn, name, a, self.author, self.session)
         if name == "diff":
