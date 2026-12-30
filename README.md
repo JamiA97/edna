@@ -16,14 +16,14 @@ EDNA runs locally. A SQLite database stores the history, and a small `.edna` fil
 
 **EDNA 1.3 adds [agent swarm coordination](#coordinate-a-swarm).** Workers can claim tasks, reserve engineering files and calculations, and hand work to another agent. Project [briefings](#pick-up-the-next-session) include the work queue and active leases. Existing 1.2 studies need no migration.
 
-Use the [source installation](#install-from-this-repository) for 1.3 until the package release. Check your version with `edna --version`.
+Check for version 1.3.0 or later with `edna --version`.
 
 ## Install from PyPI
 
 Use Python 3.10 or later in a virtual environment. Install the CLI, Python client and MCP server together.
 
 ```bash
-python -m pip install --upgrade 'eng-dna[mcp]>=1.2.0'
+python -m pip install --upgrade 'eng-dna[mcp]>=1.3.0'
 edna discover --json
 ```
 
