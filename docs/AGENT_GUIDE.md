@@ -24,3 +24,7 @@ Record the explanation in a failure note with the run ID and evidence. Give each
 ## Shared work in 1.3
 
 Read `swarm status` and the [swarm guide](SWARM_GUIDE.md). Claim assigned work before starting it, renew the lease during long operations and record the result or a handoff. A fresh session must claim its own lease. Check for running processes and verify file hashes before retrying expired work.
+
+## Engineering validation in 1.4
+
+Use approved project rules with `edna validate --run RUN_ID --rules rules.json --json`. Check the operation succeeded, then inspect `data.status`, `data.passed` and individual violations. Report missing evidence and unit mismatches explicitly. Use `validation record` to preserve results for review and `validation replay` before reusing them. Cite the candidate, resolved reference and report IDs. See the [validation reference](../USAGE.md#engineering-validation-in-14).

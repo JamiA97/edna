@@ -14,9 +14,11 @@ rotor.step ──► mesh.dat ──► results.csv ──► report.md
 
 EDNA runs locally. A SQLite database stores the history, and a small `.edna` file beside each tracked file records its identity and SHA-256 hash. Tracking leaves the engineering file’s contents intact.
 
-**EDNA 1.3 adds [agent swarm coordination](#coordinate-a-swarm).** Workers can claim tasks, reserve engineering files and calculations, and hand work to another agent. Project [briefings](#pick-up-the-next-session) include the work queue and active leases. Existing 1.2 studies need no migration.
+**EDNA 1.4 adds [engineering validation](#validate-a-calculation).** Convert units, check metric limits and tolerances, compare a candidate with a baseline and replay evidence checks. Existing 1.3 studies need no migration.
 
-Check for version 1.3.0 or later with `edna --version`.
+With [agent swarm coordination](#coordinate-a-swarm), workers can claim tasks, reserve engineering files and calculations, and hand work to another agent. Project [briefings](#pick-up-the-next-session) include the work queue and active leases.
+
+For 1.4, [install from this repository](#install-from-this-repository) until the PyPI release. Check your version with `edna --version`.
 
 ## Install from PyPI
 
@@ -141,6 +143,29 @@ edna trace results.csv
 ```
 
 Finishing a successful run links its recorded inputs to its outputs. The trace now leads from `results.csv` through `mesh.dat` to `rotor.step`.
+
+### Validate a calculation
+
+The example solver completed successfully. Now check whether its result meets the engineering requirements. With EDNA 1.4, continue in the same shell.
+
+```bash
+edna units convert --value 210 --unit kPa --to bar --json
+RULES='{"name":"Rotor screening","require_inputs":true,"require_outputs":true,"checks":[{"metric":"efficiency","unit":"%","min":82,"max":100}]}'
+edna validate --run "$RUN" --rules "$RULES" --json
+edna --author reviewer --session review-1 validation record --run "$RUN" --rules "$RULES" --json
+edna validation list --project demo --json
+```
+
+The recorded efficiency of 0.84 converts to 84% and passes the example range. EDNA also checks each captured input and output against its run-time hash. Recording a report preserves the result for review. It leaves the solver status and approval decision unchanged.
+
+Use the report ID from `data.id` to inspect the original result or repeat the checks after files change.
+
+```bash
+edna validation show REPORT_ID --json
+edna validation replay REPORT_ID --json
+```
+
+Agents should check `data.passed` and inspect `data.results` for individual violations. The CLI exits with 3 for a failed check and 4 for an inconclusive result. See the [validation reference](USAGE.md#engineering-validation-in-14) for unit syntax, warning policy, tolerances and baseline regression examples.
 
 ### Pick up the next session
 

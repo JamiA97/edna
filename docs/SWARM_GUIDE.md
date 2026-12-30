@@ -10,7 +10,7 @@ edna --workspace demo-study --json trace report.md
 edna --workspace demo-study handover --project compressor
 ```
 
-Five deterministic Python workers run as independent processes in order. Each reads the same SQLite study. The design worker creates three geometry records. The simulation worker scores each angle using 100 − (angle − 30)² / 10. This synthetic objective illustrates provenance only. The optimisation worker records its selection, the verification worker compares recorded hashes, and the reporting worker traces the winning result to blade-30.json and leaves a handover.
+Five deterministic Python workers run as independent processes in order. Each reads the same SQLite study. The design worker creates three geometry records. The simulation worker scores each angle using 100 − (angle − 30)² / 10. This synthetic objective illustrates provenance only. The optimisation worker records its selection, the verification worker records a validation report covering hashes and the score range, and the reporting worker traces the winning result to blade-30.json and leaves a handover.
 
 ## Test discovery from a new session
 

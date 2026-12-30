@@ -101,15 +101,24 @@ def perform(role, root, call, save, study):
     selected = call("run show", run=choice["run"])
     files = {f["role"]: f for f in selected["files"]}
     if role == "verification":
-        for item in files.values():
-            verified = call("verify", target=item["dna"])
-            if verified["integrity"] != "verified" or verified["hash"] != item["hash"]:
-                raise RuntimeError("Selected files have changed")
+        report = call(
+            "validation record",
+            run=selected["id"],
+            rules={
+                "name": "Synthetic score and files",
+                "require_inputs": True,
+                "require_outputs": True,
+                "checks": [{"metric": "score", "unit": "points", "min": 0, "max": 100}],
+            },
+        )
+        if not report["passed"]:
+            raise RuntimeError("Selected run failed engineering checks")
         call(
             "note add",
             kind="validation",
             run=selected["id"],
-            text="Input and output hashes match",
+            text="Input and output hashes match and score is in range",
+            evidence=report["id"],
             review="accepted",
         )
         return

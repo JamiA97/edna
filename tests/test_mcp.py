@@ -17,6 +17,9 @@ def test_stdio(tmp_path):
     client = Client(tmp_path / "eng_dna.db", profile="maintainer")
     assert client.call("init")["success"]
     assert client.call("project add", project="p", name="Demo")["success"]
+    run = client.call("run start", project="p", tool="solver")["data"]["id"]
+    assert client.call("run metric", run=run, name="p", value=1, unit="bar")["success"]
+    assert client.call("run finish", run=run, status="success")["success"]
     (tmp_path / "rotor").write_text("geometry")
 
     async def scenario(profile):
@@ -48,6 +51,27 @@ def test_stdio(tmp_path):
                 discovery = await session.call_tool("edna_discover", {})
                 assert discovery.structuredContent["data"]["profile"] == profile
                 assert "edna_inspect" in names
+                assert {
+                    "edna_validate",
+                    "edna_units_check",
+                    "edna_validation_replay",
+                } <= names
+                assert ("edna_validation_record" in names) == (profile == "contributor")
+                args = {
+                    "run": run,
+                    "rules": {"checks": [{"metric": "p", "unit": "kPa", "min": 100}]},
+                }
+                result = await session.call_tool("edna_validate", args)
+                assert result.structuredContent["data"]["passed"]
+                if profile == "contributor":
+                    report = await session.call_tool("edna_validation_record", args)
+                    key = report.structuredContent["data"]["id"]
+                    assert (
+                        await session.read_resource(f"edna://validations/{key}")
+                    ).contents
+                assert (
+                    await session.read_resource(f"edna://runs/{run}/validations")
+                ).contents
                 for tool in ("edna_brief", "edna_failures", "edna_precedent"):
                     assert tool in names
                     args = {"project": "p"}

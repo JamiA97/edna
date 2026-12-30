@@ -6,7 +6,7 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 
-from . import __version__, artefacts, coordination, db, memory, operations, sync
+from . import __version__, artefacts, coordination, db, memory, operations, sync, units, validation
 from . import queries as q
 from . import records as rec
 from .discovery import configured_database, discover
@@ -104,6 +104,8 @@ class Client:
             return failure(name, exc)
 
     def _execute(self, name, args):
+        if name.startswith("units "):
+            return response(name, units.query(name, args))
         if name == "capabilities":
             return response(
                 name,
@@ -352,6 +354,8 @@ class Client:
             return q.summary(conn, row)
         if name in ("brief", "failures", "precedent"):
             return memory.query(conn, name, a)
+        if name == "validate" or name.startswith("validation "):
+            return validation.dispatch(conn, name, a, self.author, self.session)
         if name == "note add":
             return rec.add_note(conn, a, self.author, self.session)
         if name in ("note list", "decisions", "issues", "handover"):

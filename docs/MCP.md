@@ -24,3 +24,9 @@ Read edna://workspace/status, edna://projects/{id}, edna://projects/{id}/context
 For each authorised worker, configure a separate stdio server process with a unique session, for example `edna --workspace /absolute/study --profile contributor --author verifier --session verifier-01 mcp serve`. The installed default remains read-only.
 
 Read `edna_swarm_status`, `edna_task_list`, `edna_conflicts`, `edna_reservations` and `edna_swarm_events` before scheduling work. Project resources include `edna://projects/{id}/swarm` and `edna://projects/{id}/tasks`. Pass project and title to `edna_task_create`. Use `edna_task_claim` with a task ID or `edna_task_next` with a project. Pass the returned id as task and lease as lease to `edna_task_heartbeat`, `edna_task_complete` or `edna_task_handoff`. The host controls identity. Use `edna_reserve`, `edna_renew` and `edna_release` for independent leases.
+
+## Validation in 1.4
+
+Use `edna_units_list`, `edna_units_check` and `edna_units_convert` for unit queries. Call `edna_validate` with a run ID and a rules object. Inspect `structuredContent.data.passed` after checking operation success. The server returns a normal tool result for a completed check that found engineering violations.
+
+Contributors can use `edna_validation_record`. Read reports through `edna_validation_list`, `edna_validation_show`, `edna_validation_replay`, `edna://runs/{id}/validations` and `edna://validations/{id}`. Supply rules as JSON objects. File paths for rules are a CLI convenience only.

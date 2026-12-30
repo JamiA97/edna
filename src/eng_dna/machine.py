@@ -13,6 +13,8 @@ from .schemas import CATALOG, schema
 
 POSITIONALS = {
     "schema": "operation",
+    "validation show": "report",
+    "validation replay": "report",
     "renew": "lease",
     "release": "lease",
     **{
@@ -85,7 +87,10 @@ def parse(argv):
     if name == "agent":
         setup = parse_agent(Parser, rest)
         return options, "agent " + setup.action, setup
-    if name in ("task", "swarm") and rest in (["--help"], ["-h"]):
+    if name in ("task", "swarm", "units", "validation") and rest in (
+        ["--help"],
+        ["-h"],
+    ):
         group = Parser(
             prog="edna " + name,
             formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -94,10 +99,14 @@ def parse(argv):
                 for op, spec in CATALOG.items()
                 if op.startswith(name + " ")
             ),
-            epilog="Use --author NAME --session ID for writes. See each command's --help for fields.",
+            epilog="See each command's --help for fields.",
         )
         group.parse_args(rest)
-    if name in ("run", "project", "note", "mcp", "task", "swarm") and rest:
+    if (
+        name
+        in ("run", "project", "note", "mcp", "task", "swarm", "units", "validation")
+        and rest
+    ):
         name += " " + rest.pop(0)
     if name == "mcp serve" and not rest:
         return options, name, {}
@@ -105,7 +114,16 @@ def parse(argv):
         raise ValueError(f"Unknown operation {name}")
     spec = schema(name)
     command = Parser(
-        prog="edna " + name, description=spec["description"], allow_abbrev=False
+        prog="edna " + name,
+        description=spec["description"],
+        allow_abbrev=False,
+        epilog=(
+            'Example rules: {"checks":[{"metric":"efficiency","unit":"1","min":0.8}]}. '
+            "Use --baseline accepted or a run ID for regression checks. "
+            "--strict treats warnings as failures."
+            if name in ("validate", "validation record")
+            else None
+        ),
     )
     positional = POSITIONALS.get(
         name, "target" if "target" in spec["properties"] else ""
@@ -130,7 +148,7 @@ def parse(argv):
             kwargs.update(dest=key, required=key in spec["required"])
         if field["type"] == "boolean":
             kwargs["action"] = "store_true"
-        elif key in ("manifest", "parameters", "proposal", "items"):
+        elif key in ("manifest", "parameters", "proposal", "rules", "items"):
             kwargs["type"] = document
         elif field["type"] == "array":
             kwargs["action"] = "append"
@@ -197,6 +215,11 @@ def run(argv):
     )
     if result["errors"]:
         return 2 if result["errors"][0]["code"] == "INVALID_ARGUMENT" else 1
+    if (
+        name in ("validate", "validation replay", "validation record")
+        and not result["data"]["passed"]
+    ):
+        return 3 if result["data"]["status"] == "fail" else 4
     return 1 if name == "rescan" and result["data"]["failures"] else 0
 
 

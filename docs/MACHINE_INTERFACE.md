@@ -33,3 +33,7 @@ Supply --request-id for replayable writes. Preserve arguments, author, session a
 ```
 
 Run `edna --json batch actions.json --request-id study-01`. All actions share one transaction. Nested batches and per-item request IDs or previews are rejected.
+
+## Engineering validation
+
+For `validate`, `validation record` and `validation replay`, exit 3 means a failed engineering check and exit 4 means an inconclusive result. Both can have `success=true`. Check `data.passed` before using a result. A recorded failure is a completed write. In a batch, inspect each returned report individually. Validation findings do not roll back other operations. See [rules and examples](../USAGE.md#engineering-validation-in-14).

@@ -2,17 +2,17 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.JamiA97/edna",
   "title": "EDNA Engineering Design DNA",
-  "description": "Coordinate agent tasks, reserve engineering work, trace files and compare simulation results.",
+  "description": "Validate engineering metrics, check units and evidence, trace files and coordinate agent tasks.",
   "repository": {
     "url": "https://github.com/JamiA97/edna",
     "source": "github"
   },
-  "version": "1.3.0",
+  "version": "1.4.0",
   "packages": [
     {
       "registryType": "pypi",
       "identifier": "eng-dna",
-      "version": "1.3.0",
+      "version": "1.4.0",
       "runtimeHint": "uvx",
       "runtimeArguments": [
         {

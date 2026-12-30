@@ -372,3 +372,82 @@ The calculation key compares exact settings and verified input DNA tokens and ha
 - `swarm heartbeat --project P [--text ACTIVITY]` advertises presence independently of claims. Renew each claim separately. `swarm status --project P` shows worker sessions, counts, ready and blocked IDs, reservations and expiry. `brief` includes current workers, the work queue and standalone reservations within its budget.
 - `swarm events --project P --after 0 --limit 25` reads explicit transitions in audit order. Pass the returned `cursor` as the next `--after`. Continue while `has_more` is true. Cursor gaps are normal. Expiration is computed from time, so poll status too. Task lists and reservations accept `--limit` and `--offset`.
 - Coordination uses the local SQLite audit history. Back up the full database to retain it. Exported lineage bundles omit local assignments and leases. Author and session labels are self-reported. Use a trusted workspace.
+
+## Engineering validation in 1.4
+
+### Unit checks
+
+These commands work without a study database.
+
+```bash
+edna units list --json
+edna units check --unit 'kg*m/s^2' --to N --json
+edna units convert --value 210 --unit kPa --to bar --json
+edna units convert --value 32 --unit degF --to degC --json
+```
+
+`units check` returns `data.compatible` and both dimension vectors. `units convert` rejects incompatible dimensions. Use the exact, case-sensitive symbols in `units list`. Products and quotients use `*` and `/` from left to right. Powers use `^` and a nonzero integer from −12 to 12. Write `J/kg/K` for joules per kilogram per kelvin. Parentheses, implicit multiplication and arbitrary prefixes are unsupported.
+
+Use `1` for dimensionless values, `%` for percentages and `K` for temperature differences. Celsius and Fahrenheit symbols represent absolute temperatures and must stand alone. EDNA treats rpm as revolutions per minute with 60 rpm equal to 1 Hz. Angles have a separate dimension. Matching dimensions alone cannot establish physical meaning, gauge references or whether two measurements use the same convention.
+
+### Check a run
+
+```bash
+edna validate --run RUN_ID --rules rules.json --json
+edna validate --run RUN_ID --rules '{"checks":[{"metric":"pressure","unit":"bar","target":2,"abs_tol":0.1}]}' --strict --json
+```
+
+Pass a JSON file or inline object. Use up to 100 checks. Include at least one check or set a file requirement to true. This example uses illustrative values. Choose limits from your project's requirements.
+
+```json
+{
+  "name": "Compressor screening",
+  "require_inputs": true,
+  "require_outputs": true,
+  "checks": [
+    {"metric": "efficiency", "unit": "%", "min": 82, "max": 100},
+    {"metric": "pressure", "unit": "bar", "target": 2, "abs_tol": 0.1, "rel_tol": 0.02},
+    {"metric": "mass_flow", "unit": "kg/s", "min": 5, "severity": "warning"}
+  ]
+}
+```
+
+- Every check names a metric and a unit. With only those two fields EDNA checks presence and dimensional compatibility. The original value stays in `observed`. The converted value appears in `value`.
+- All bounds are inclusive. A numeric target requires an exact match unless a tolerance is supplied. The allowed error is the larger of `abs_tol` and `abs(target) * rel_tol`. Relative tolerances use fractions, so 0.02 means 2%. Use an absolute tolerance for zero targets or offset temperatures.
+- EDNA checks every captured input and output against the recorded DNA and content hash. The two file requirements additionally require at least one captured file of each specified role. For baseline comparisons the same requirements apply to both runs.
+- An unsuccessful closed run, incompatible dimensions, a violated limit or stale file evidence fails validation. An open run, absent required role, missing metric, missing unit or unrecognised recorded unit leaves the check inconclusive. Invalid rules produce an operation error. Each report includes the checks, original measurements, per-check results and counts.
+- A metric with `severity` set to `warning` reports problems as advisory. `--strict` makes warnings fail the overall check. Execution and file checks always apply. Failed checks take precedence over inconclusive checks.
+
+### Baselines and regression limits
+
+```bash
+edna validate --run CANDIDATE_ID --baseline accepted \
+  --rules '{"checks":[{"metric":"efficiency","unit":"%","max_drop":0.5}]}' --json
+edna validate --run CANDIDATE_ID --baseline REFERENCE_ID \
+  --rules '{"checks":[{"metric":"pressure","unit":"kPa","target":"baseline","rel_tol":0.02}]}' --json
+```
+
+Supply `--baseline` when using `max_drop`, `max_rise` or `"target":"baseline"`. The reference must be a different successful run from the same project. `accepted` resolves the newest current accepted baseline note and requires its linked run. For example, use `edna note add --run REFERENCE_ID --kind baseline --review accepted --text "Design reference"` to designate a reference.
+
+The signed delta is the candidate minus the baseline in the specified unit. Drop and rise limits are nonnegative amounts in that unit. For efficiency expressed in percent, a change from 84% to 83.5% is a drop of 0.5 percentage points. The first example allows that change. Confirm the runs represent comparable operating conditions before drawing conclusions.
+
+### Record and replay
+
+```bash
+edna --author verifier --session check-1 validation record --run RUN_ID --rules rules.json --json
+edna validation list --project demo --limit 25 --offset 0 --json
+edna validation list --run RUN_ID --json
+edna validation show REPORT_ID --json
+edna validation replay REPORT_ID --json
+edna validation replay REPORT_ID --run OTHER_RUN_ID --json
+```
+
+Only `validation record` writes. It accepts the validation options plus `--dry-run` and `--request-id` and requires contributor access. It saves the result, including failed or inconclusive checks, as a proposed validation note. The note ID is the report ID. Reports carry the EDNA version, rules, rules hash, resolved baseline, thresholds and evidence. `validation show` retrieves the historical record. `validation replay` runs the saved checks again with the current EDNA evaluator and current file evidence, keeping the original reference run and strictness. It never edits the original. Use a separate review decision for approval.
+
+| Result | CLI exit for validate, record or replay | data.passed |
+|---|---:|---|
+| pass or advisory warning | 0 | true |
+| fail | 3 | false |
+| inconclusive | 4 | false |
+
+Always inspect the response envelope. `success` indicates whether the operation executed. A failed engineering check can have `success=true`. Listing and showing reports use ordinary read-command exits. For Python, call `client.call("validate", run=run_id, rules=rules)` with a dictionary. MCP accepts the same fields in `edna_validate`.

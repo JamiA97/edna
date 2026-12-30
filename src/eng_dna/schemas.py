@@ -30,7 +30,7 @@ ENUMS = {
     ],
 }
 ARRAYS = {"depends_on", "tag", "parents", "targets", "projects", "inputs", "outputs"}
-FLAGS = {"force", "purge_sidecars", "force_overwrite"}
+FLAGS = {"strict", "force", "purge_sidecars", "force_overwrite"}
 NUMBERS = {
     "ttl": (1, 86400),
     "priority": (0, 100),
@@ -299,7 +299,72 @@ register(
 )
 
 
+register("units list", "List supported unit symbols and base dimensions.")
+register("units check", "Check dimensional compatibility of two units.", "unit to")
+register("units convert", "Convert a reading to a compatible unit.", "value unit to")
+register(
+    "validate",
+    "Check run evidence and metric rules. Pass rules as a JSON object or CLI file. Inspect data.status.",
+    "run rules",
+    "baseline strict",
+)
+register(
+    "validation record",
+    "Check a run and save an attributed validation report.",
+    "run rules",
+    "baseline strict",
+    1,
+)
+register(
+    "validation list",
+    "List historical validation reports by project or run.",
+    "",
+    "project run " + PAGE,
+)
+register("validation show", "Read a saved engineering validation report.", "report")
+register(
+    "validation replay",
+    "Repeat saved checks against current evidence or another run in the project.",
+    "report",
+    "run",
+)
+
+RULES = {
+    "type": "object",
+    "additionalProperties": False,
+    "description": "Supply checks or require input/output evidence. Relative tolerance is a fraction. Regression allowances use the stated unit.",
+    "properties": {
+        "name": {"type": "string", "minLength": 1},
+        "require_inputs": {"type": "boolean"},
+        "require_outputs": {"type": "boolean"},
+        "checks": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+                "type": "object",
+                "required": ["metric", "unit"],
+                "additionalProperties": False,
+                "properties": {
+                    "metric": {"type": "string", "minLength": 1},
+                    "unit": {"type": "string", "minLength": 1},
+                    "severity": {"type": "string", "enum": ["warning", "error"]},
+                    "min": {"type": "number"},
+                    "max": {"type": "number"},
+                    "target": {"oneOf": [{"type": "number"}, {"const": "baseline"}]},
+                    **{
+                        k: {"type": "number", "minimum": 0}
+                        for k in ("abs_tol", "rel_tol", "max_drop", "max_rise")
+                    },
+                },
+            },
+        },
+    },
+}
+
+
 def prop(key):
+    if key == "rules":
+        return RULES
     if key in ARRAYS:
         return {
             "type": "array",

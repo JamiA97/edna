@@ -15,6 +15,8 @@ RESOURCES = {
     ("artefacts", ""): ("inspect", "target"),
     ("artefacts", "lineage"): ("graph", "target"),
     ("runs", ""): ("run show", "run"),
+    ("runs", "validations"): ("validation list", "run"),
+    ("validations", ""): ("validation show", "report"),
 }
 
 
