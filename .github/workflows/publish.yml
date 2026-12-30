@@ -9,7 +9,7 @@ jobs:
     if: github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -41,7 +41,7 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Register the published version
         run: |
           curl -fsSL https://github.com/modelcontextprotocol/registry/releases/download/v1.8.55/mcp-publisher_linux_amd64.tar.gz -o publisher.tar.gz
